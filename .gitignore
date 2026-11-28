@@ -75,3 +75,6 @@ c/
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# Local Python virtual environments
+backend/venv312/
