@@ -15,6 +15,10 @@ from app.db.base import Base
 from app.db.session import async_engine, engine, get_sync_database_url
 import app.models.aqi_cache  # noqa: F401
 import app.models.aqi_record  # noqa: F401
+import app.models.user  # noqa: F401
+import app.models.community_report  # noqa: F401
+import app.models.travel_log  # noqa: F401
+import app.models.chat_history  # noqa: F401
 
 config = context.config
 
