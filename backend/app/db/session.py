@@ -86,6 +86,10 @@ else:
         engine = create_engine(sync_db_url, **sync_engine_kwargs)
         SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
     except Exception:
+        logger.exception(
+            "Failed to initialize synchronous database engine. "
+            "Check DATABASE_URL format and PostgreSQL driver installation."
+        )
         engine = None
         SessionLocal = None
 

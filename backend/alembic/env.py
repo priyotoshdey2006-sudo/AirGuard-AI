@@ -26,8 +26,10 @@ target_metadata = Base.metadata
 if settings.DATABASE_URL.startswith("sqlite"):
     config.set_main_option("sqlalchemy.url", get_sync_database_url(settings.DATABASE_URL))
 else:
-    config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
-
+    config.set_main_option(
+        "sqlalchemy.url",
+        settings.DATABASE_URL.replace("%", "%%"),
+    )
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
