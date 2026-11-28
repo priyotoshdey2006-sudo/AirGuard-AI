@@ -15,6 +15,9 @@ Verifies end-to-end functionality across all core services:
 import sys
 import os
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from starlette.testclient import TestClient
 import httpx
 
@@ -22,7 +25,7 @@ import httpx
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "backend")))
 
 from app.main import app
-from app.services.open_meteo import open_meteo_service, _CACHE
+from app.services.open_meteo import open_meteo_service, _CACHE, reset_runtime_caches
 
 MOCK_METEO_PAYLOAD = {
     "latitude": 28.625,
@@ -56,9 +59,26 @@ MOCK_METEO_PAYLOAD = {
 
 
 @pytest.fixture(autouse=True)
-def setup_mock_open_meteo():
+def setup_mock_open_meteo(tmp_path):
     """Ensure Open-Meteo external calls return controlled telemetry without network dependency."""
-    _CACHE.clear()
+    from app.db import session as db_session
+
+    orig_engine = db_session.engine
+    orig_session_local = db_session.SessionLocal
+    orig_async_engine = db_session.async_engine
+    orig_async_session_local = db_session.AsyncSessionLocal
+
+    db_path = tmp_path / "integration_test.db"
+    sync_eng = create_engine(f"sqlite:///{db_path.as_posix()}", connect_args={"check_same_thread": False})
+    async_eng = create_async_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}", connect_args={"check_same_thread": False})
+
+    db_session.engine = sync_eng
+    db_session.SessionLocal = sessionmaker(bind=sync_eng, autocommit=False, autoflush=False)
+    db_session.async_engine = async_eng
+    db_session.AsyncSessionLocal = async_sessionmaker(bind=async_eng, expire_on_commit=False, autoflush=False)
+
+    db_session.init_db()
+    reset_runtime_caches()
 
     def mock_handler(request: httpx.Request):
         return httpx.Response(200, json=MOCK_METEO_PAYLOAD)
@@ -67,7 +87,14 @@ def setup_mock_open_meteo():
     open_meteo_service._client = mock_client
     yield
     open_meteo_service._client = None
-    _CACHE.clear()
+    reset_runtime_caches()
+
+    db_session.engine = orig_engine
+    db_session.SessionLocal = orig_session_local
+    db_session.async_engine = orig_async_engine
+    db_session.AsyncSessionLocal = orig_async_session_local
+    sync_eng.dispose()
+    async_eng.sync_engine.dispose()
 
 
 @pytest.fixture

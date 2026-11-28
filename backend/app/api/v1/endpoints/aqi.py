@@ -22,11 +22,12 @@ async def get_current_air_quality(
     db: AsyncSession = Depends(get_async_db),
 ):
     """Retrieve real-time atmospheric model analysis with CPCB & US EPA proxies, WHO benchmark comparison, and provenance."""
-    result = await open_meteo_service.get_current_aqi(lat=lat, lon=lon)
-    try:
-        await aqi_persistence_service.persist_current_aqi(db, result)
-    except Exception as exc:
-        logger.warning(f"Could not persist AQI model record to database: {exc}")
+    result = await open_meteo_service.get_current_aqi(lat=lat, lon=lon, db=db)
+    if not result.provenance.is_stale:
+        try:
+            await aqi_persistence_service.persist_current_aqi(db, result)
+        except Exception as exc:
+            logger.warning(f"Could not persist AQI model record to database: {exc}")
     return result
 
 
@@ -34,9 +35,10 @@ async def get_current_air_quality(
 async def get_air_quality_forecast(
     lat: float = Query(28.6139, ge=-90.0, le=90.0, description="Latitude between -90 and 90"),
     lon: float = Query(77.2090, ge=-180.0, le=180.0, description="Longitude between -180 and 180"),
+    db: AsyncSession = Depends(get_async_db),
 ):
     """Retrieve 24-hour diurnal forward model atmospheric projection."""
-    return await open_meteo_service.get_forecast(lat=lat, lon=lon)
+    return await open_meteo_service.get_forecast(lat=lat, lon=lon, db=db)
 
 
 @router.get("/nearby", response_model=NearbyAQIResponse, tags=["Geospatial Air Quality"])

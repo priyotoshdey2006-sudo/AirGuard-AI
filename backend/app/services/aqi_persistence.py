@@ -1,34 +1,72 @@
-"""Atmospheric AQI persistence and geospatial PostGIS querying service.
+"""Atmospheric AQI persistence, persistent cache, and geospatial PostGIS querying service.
 
 Handles:
-1. Persistence of Open-Meteo / ECMWF CAMS model analyses into PostgreSQL + PostGIS.
-2. Prevention of duplicate grid records via composite constraints and uniqueness checks.
-3. PostGIS ST_DWithin / ST_Distance spatial queries leveraging GiST indexes.
-4. Python Haversine fallback for standalone lightweight SQLite unit testing.
-5. Strict adherence to zero-fabrication and scientific disclaimer contracts.
+1. Persistent PostgreSQL caching via the `aqi_cache` table across restarts.
+2. Persistence of atmospheric model analyses into PostgreSQL + PostGIS (`aqi_records`).
+3. Prevention of duplicate grid records via composite constraints and uniqueness checks.
+4. PostGIS ST_DWithin / ST_Distance spatial queries leveraging GiST indexes.
+5. Python Haversine fallback for standalone lightweight SQLite unit testing.
+6. Strict adherence to zero-fabrication, non-truncation, and scientific provenance contracts.
 """
 
 from datetime import datetime, timedelta, timezone
+import json
 import math
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import cast, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from geoalchemy2 import Geography
 from geoalchemy2.elements import WKTElement
 
 from app.core.config import settings
 from app.core.logging import logger
+from app.models.aqi_cache import AQICache
 from app.models.aqi_record import AQIRecord
 from app.schemas.aqi import (
     CPCBModelProxyResponse,
     CurrentAQIResponse,
+    HourlyForecastItem,
     PollutantDetail,
     PollutantsCollection,
     ProvenanceMetadata,
     USEPAModelProxyResponse,
 )
 from app.schemas.spatial import NearbyAQIGridItem
-from app.services.open_meteo import _parse_to_utc
+
+
+STALE_NOTICE_MARKER = " IMPORTANT: Previously retrieved upstream model data"
+
+
+def parse_to_utc(raw_time: Optional[str]) -> datetime:
+    """Parse an ISO 8601 timestamp into timezone-aware UTC."""
+    if not raw_time:
+        return datetime.now(timezone.utc)
+
+    clean_str = raw_time.replace("Z", "+00:00") if raw_time.endswith("Z") else raw_time
+    parsed = datetime.fromisoformat(clean_str)
+
+    if parsed.tzinfo is not None:
+        return parsed.astimezone(timezone.utc)
+
+    return parsed.replace(tzinfo=timezone.utc)
+
+
+def ensure_utc(dt: datetime) -> datetime:
+    """Ensure a datetime object is timezone-aware UTC (handles SQLite naive reads)."""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def sanitize_temporal_processing(text: Optional[str], max_len: int = 255) -> str:
+    """Strip transient stale-cache banners and clamp to column length limits."""
+    base = (text or "Hourly output as provided by upstream atmospheric API").split(
+        STALE_NOTICE_MARKER, 1
+    )[0].strip()
+    if len(base) <= max_len:
+        return base
+    return base[: max_len - 3].rstrip() + "..."
 
 
 def haversine_distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -44,7 +82,216 @@ def haversine_distance_km(lat1: float, lon1: float, lat2: float, lon2: float) ->
     return round(r * c, 3)
 
 
+def _reconstruct_raw_payload_from_cache_row(row: AQICache) -> Dict[str, Any]:
+    """Reconstruct a normalized upstream payload dict from typed AQICache columns."""
+    valid_utc = ensure_utc(row.model_valid_utc)
+    co_ug_m3 = round(row.co * 1000.0, 4) if row.co is not None else None
+
+    hourly_times: List[str] = []
+    hourly_pm25: List[Optional[float]] = []
+    hourly_pm10: List[Optional[float]] = []
+    hourly_no2: List[Optional[float]] = []
+    try:
+        parsed_hourly = json.loads(row.forecast_hourly_json or "[]")
+        if isinstance(parsed_hourly, list):
+            for item in parsed_hourly:
+                if isinstance(item, dict) and item.get("time_utc"):
+                    hourly_times.append(str(item["time_utc"]))
+                    hourly_pm25.append(item.get("pm2_5"))
+                    hourly_pm10.append(item.get("pm10"))
+                    hourly_no2.append(item.get("no2"))
+    except Exception:
+        pass
+
+    return {
+        "latitude": row.grid_latitude,
+        "longitude": row.grid_longitude,
+        "timezone": row.timezone or "UTC",
+        "utc_offset_seconds": row.utc_offset_seconds if row.utc_offset_seconds is not None else 0,
+        "current": {
+            "time": valid_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "pm2_5": row.pm2_5,
+            "pm10": row.pm10,
+            "nitrogen_dioxide": row.no2,
+            "sulphur_dioxide": row.so2,
+            "ozone": row.o3,
+            "carbon_monoxide": co_ug_m3,
+            "ammonia": row.nh3,
+            "uv_index": row.uv_index,
+        },
+        "hourly": {
+            "time": hourly_times,
+            "pm2_5": hourly_pm25,
+            "pm10": hourly_pm10,
+            "nitrogen_dioxide": hourly_no2,
+        },
+        "_airguard_provider_meta": {
+            "source_provider": row.source_provider,
+            "native_atmospheric_model": row.native_atmospheric_model,
+            "native_spatial_resolution": row.native_spatial_resolution,
+            "native_temporal_resolution": row.native_temporal_resolution,
+            "temporal_processing": row.temporal_processing,
+            "is_ground_observation": row.is_ground_observation,
+        },
+    }
+
+
 class AQIPersistenceService:
+    @staticmethod
+    async def get_cached_air_quality(
+        session: AsyncSession,
+        location_key: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Retrieve a persisted cache entry from the `aqi_cache` table."""
+        stmt = (
+            select(AQICache)
+            .where(AQICache.location_key == location_key)
+            .order_by(AQICache.retrieved_at_utc.desc())
+            .limit(1)
+        )
+        row = (await session.execute(stmt)).scalar_one_or_none()
+        if row is None:
+            return None
+
+        retrieved_dt = ensure_utc(row.retrieved_at_utc)
+        expires_dt = ensure_utc(row.expires_at_utc)
+
+        raw_data: Optional[Dict[str, Any]] = None
+        if row.raw_payload_json:
+            try:
+                parsed = json.loads(row.raw_payload_json)
+                if isinstance(parsed, dict):
+                    raw_data = parsed
+            except Exception as exc:
+                logger.warning(f"Failed to decode raw_payload_json for {location_key}: {exc}")
+
+        if raw_data is None:
+            raw_data = _reconstruct_raw_payload_from_cache_row(row)
+
+        return {
+            "data": raw_data,
+            "retrieved_at_utc": retrieved_dt,
+            "expires_at_utc": expires_dt,
+            "fetched_at": retrieved_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+
+    @staticmethod
+    async def upsert_cached_air_quality(
+        session: AsyncSession,
+        location_key: str,
+        raw_data: Dict[str, Any],
+        current_dto: CurrentAQIResponse,
+        forecast_items: List[HourlyForecastItem],
+        retrieved_at_utc: datetime,
+        expires_at_utc: datetime,
+    ) -> AQICache:
+        """Insert or update the persistent `aqi_cache` row for a geographic cell."""
+        retrieved_dt = ensure_utc(retrieved_at_utc)
+        expires_dt = ensure_utc(expires_at_utc)
+
+        clean_payload = {
+            k: v
+            for k, v in raw_data.items()
+            if k not in ("_airguard_cache_status", "_airguard_retrieved_at_utc")
+        }
+        raw_payload_json = json.dumps(clean_payload)
+        forecast_hourly_json = json.dumps([item.model_dump() for item in forecast_items])
+
+        grid_lat = (
+            current_dto.location.grid_latitude
+            if current_dto.location.grid_latitude is not None
+            else current_dto.location.latitude
+        )
+        grid_lon = (
+            current_dto.location.grid_longitude
+            if current_dto.location.grid_longitude is not None
+            else current_dto.location.longitude
+        )
+        p = current_dto.pollutants
+        cpcb = current_dto.cpcb_model_proxy
+        epa = current_dto.us_epa_model_proxy
+        prov = current_dto.provenance
+
+        utc_offset = raw_data.get("utc_offset_seconds")
+        try:
+            utc_offset_int = int(utc_offset) if utc_offset is not None else 0
+        except (TypeError, ValueError):
+            utc_offset_int = 0
+
+        fields: Dict[str, Any] = {
+            "location_key": location_key[:64],
+            "grid_latitude": float(grid_lat),
+            "grid_longitude": float(grid_lon),
+            "cpcb_proxy_index": cpcb.proxy_index,
+            "cpcb_category": cpcb.category[:32] if cpcb.category else None,
+            "cpcb_dominant_pollutant": (
+                cpcb.dominant_pollutant[:16] if cpcb.dominant_pollutant else None
+            ),
+            "cpcb_criteria_met": bool(cpcb.criteria_met),
+            "cpcb_pollutant_count": int(cpcb.pollutant_count_evaluated),
+            "us_proxy_index": epa.proxy_index,
+            "us_category": epa.category[:32] if epa.category else None,
+            "us_dominant_pollutant": (
+                epa.dominant_pollutant[:16] if epa.dominant_pollutant else None
+            ),
+            "pm2_5": p.pm2_5.concentration,
+            "pm10": p.pm10.concentration,
+            "no2": p.no2.concentration,
+            "so2": p.so2.concentration,
+            "co": p.co.concentration,
+            "o3": p.o3.concentration,
+            "nh3": p.nh3.concentration if p.nh3 else None,
+            "pb": p.pb.concentration if p.pb else None,
+            "uv_index": p.uv_index.concentration if p.uv_index else None,
+            "source_provider": prov.source_provider[:64],
+            "native_atmospheric_model": prov.native_atmospheric_model[:64],
+            "native_spatial_resolution": prov.native_spatial_resolution[:32],
+            "native_temporal_resolution": prov.native_temporal_resolution[:32],
+            "temporal_processing": sanitize_temporal_processing(prov.temporal_processing, 255),
+            "data_provenance": prov.data_provenance[:32],
+            "is_ground_observation": bool(prov.is_ground_observation),
+            "model_cycle_utc": None,
+            "model_valid_utc": parse_to_utc(prov.model_valid_utc),
+            "model_valid_local": prov.model_valid_local[:64],
+            "timezone": (current_dto.location.timezone or "UTC")[:64],
+            "utc_offset_seconds": utc_offset_int,
+            "forecast_hourly_json": forecast_hourly_json,
+            "raw_payload_json": raw_payload_json,
+            "retrieved_at_utc": retrieved_dt,
+            "expires_at_utc": expires_dt,
+        }
+
+        stmt = (
+            select(AQICache)
+            .where(AQICache.location_key == location_key)
+            .order_by(AQICache.retrieved_at_utc.desc())
+            .limit(1)
+        )
+        existing = (await session.execute(stmt)).scalar_one_or_none()
+        if existing is not None:
+            for attr, val in fields.items():
+                setattr(existing, attr, val)
+            await session.commit()
+            await session.refresh(existing)
+            return existing
+
+        record = AQICache(**fields)
+        session.add(record)
+        try:
+            await session.commit()
+            await session.refresh(record)
+            return record
+        except IntegrityError:
+            await session.rollback()
+            existing = (await session.execute(stmt)).scalar_one_or_none()
+            if existing is None:
+                raise
+            for attr, val in fields.items():
+                setattr(existing, attr, val)
+            await session.commit()
+            await session.refresh(existing)
+            return existing
+
     @staticmethod
     async def persist_current_aqi(
         session: AsyncSession,
@@ -63,7 +310,9 @@ class AQIPersistenceService:
             else current_data.location.longitude
         )
         location_key = f"{round(grid_lat, 2)}_{round(grid_lon, 2)}"
-        model_valid_utc_dt = _parse_to_utc(current_data.provenance.model_valid_utc)
+        model_valid_utc_dt = parse_to_utc(current_data.provenance.model_valid_utc)
+        retrieved_dt = parse_to_utc(current_data.provenance.retrieved_at_utc)
+        is_stale = bool(getattr(current_data.provenance, "is_stale", False))
 
         # Check for existing record at this grid point and valid timestamp
         query = select(AQIRecord).where(
@@ -73,9 +322,11 @@ class AQIPersistenceService:
         )
         existing = (await session.execute(query)).scalar_one_or_none()
         if existing:
-            # Update expiry and retrieved timestamps
-            existing.retrieved_at_utc = datetime.now(timezone.utc)
-            existing.expires_at_utc = datetime.now(timezone.utc) + timedelta(seconds=settings.AQI_CACHE_TTL_SECONDS)
+            # Never overwrite retrieval or expiry timestamps when serving stale cached data
+            if is_stale:
+                return existing
+            existing.retrieved_at_utc = retrieved_dt
+            existing.expires_at_utc = retrieved_dt + timedelta(seconds=settings.AQI_CACHE_TTL_SECONDS)
             await session.commit()
             await session.refresh(existing)
             return existing
@@ -88,7 +339,11 @@ class AQIPersistenceService:
 
         # Create geometry: WKTElement for PostGIS, string representation for SQLite
         is_postgres = session.bind.dialect.name == "postgresql" if session.bind else False
-        geom_val = WKTElement(f"POINT({grid_lon} {grid_lat})", srid=4326) if is_postgres else f"POINT({grid_lon} {grid_lat})"
+        geom_val = (
+            WKTElement(f"POINT({grid_lon} {grid_lat})", srid=4326)
+            if is_postgres
+            else f"POINT({grid_lon} {grid_lat})"
+        )
 
         record = AQIRecord(
             location_key=location_key,
@@ -107,28 +362,32 @@ class AQIPersistenceService:
             uv_index=p.uv_index.concentration if p.uv_index else None,
             # CPCB Model Proxy
             cpcb_proxy_index=cpcb.proxy_index,
-            cpcb_category=cpcb.category,
-            cpcb_dominant_pollutant=cpcb.dominant_pollutant,
+            cpcb_category=cpcb.category[:32] if cpcb.category else None,
+            cpcb_dominant_pollutant=(
+                cpcb.dominant_pollutant[:16] if cpcb.dominant_pollutant else None
+            ),
             cpcb_criteria_met=cpcb.criteria_met,
             cpcb_pollutant_count=cpcb.pollutant_count_evaluated,
             # US EPA Model Proxy
             us_proxy_index=epa.proxy_index,
-            us_category=epa.category,
-            us_dominant_pollutant=epa.dominant_pollutant,
-            # Provenance & Resolution Metadata
-            source_provider=prov.source_provider,
-            native_atmospheric_model=prov.native_atmospheric_model,
-            native_spatial_resolution=prov.native_spatial_resolution,
-            native_temporal_resolution=prov.native_temporal_resolution,
-            temporal_processing=prov.temporal_processing,
-            data_provenance=prov.data_provenance,
+            us_category=epa.category[:32] if epa.category else None,
+            us_dominant_pollutant=(
+                epa.dominant_pollutant[:16] if epa.dominant_pollutant else None
+            ),
+            # Provenance & Resolution Metadata (clamped safely to column bounds)
+            source_provider=prov.source_provider[:64],
+            native_atmospheric_model=prov.native_atmospheric_model[:64],
+            native_spatial_resolution=prov.native_spatial_resolution[:32],
+            native_temporal_resolution=prov.native_temporal_resolution[:32],
+            temporal_processing=sanitize_temporal_processing(prov.temporal_processing, 255),
+            data_provenance=prov.data_provenance[:32],
             is_ground_observation=prov.is_ground_observation,
             # Timestamps
             model_cycle_utc=None,  # Nullable: never fabricated
             model_valid_utc=model_valid_utc_dt,
-            model_valid_local=prov.model_valid_local,
-            retrieved_at_utc=datetime.now(timezone.utc),
-            expires_at_utc=datetime.now(timezone.utc) + timedelta(seconds=settings.AQI_CACHE_TTL_SECONDS),
+            model_valid_local=prov.model_valid_local[:64],
+            retrieved_at_utc=retrieved_dt,
+            expires_at_utc=retrieved_dt + timedelta(seconds=settings.AQI_CACHE_TTL_SECONDS),
         )
 
         session.add(record)
@@ -163,8 +422,6 @@ class AQIPersistenceService:
         dialect_name = session.bind.dialect.name if session.bind else "sqlite"
 
         if dialect_name == "postgresql":
-            # Native PostGIS spatial query using geography casting for metric distance
-            # Deduplicate by (grid_latitude, grid_longitude) taking latest model_valid_utc up to eval_dt
             pt_geog = func.ST_SetSRID(func.ST_MakePoint(longitude, latitude), 4326).cast(Geography)
             dist_km_expr = (func.ST_Distance(cast(AQIRecord.geom, Geography), pt_geog) / 1000.0).label("distance_km")
 
@@ -224,7 +481,11 @@ class AQIPersistenceService:
         latest_by_grid: dict[tuple[float, float], AQIRecord] = {}
         for cand in candidates:
             grid_pt = (round(cand.grid_latitude, 4), round(cand.grid_longitude, 4))
-            cand_valid = cand.model_valid_utc.replace(tzinfo=timezone.utc) if cand.model_valid_utc.tzinfo is None else cand.model_valid_utc
+            cand_valid = (
+                cand.model_valid_utc.replace(tzinfo=timezone.utc)
+                if cand.model_valid_utc.tzinfo is None
+                else cand.model_valid_utc
+            )
             if grid_pt not in latest_by_grid:
                 latest_by_grid[grid_pt] = cand
             else:
@@ -240,7 +501,6 @@ class AQIPersistenceService:
             if dist <= radius_km:
                 results.append((cand, dist))
 
-        # Sort by distance ascending, then latest validity timestamp
         results.sort(key=lambda item: (item[1], -item[0].model_valid_utc.timestamp()))
         return results[:limit]
 
@@ -259,7 +519,6 @@ class AQIPersistenceService:
         if rec_valid.tzinfo is None:
             rec_valid = rec_valid.replace(tzinfo=timezone.utc)
 
-        # Freshness determination: mark stale if record is older than configured cache TTL
         is_stale = (eval_dt - rec_valid).total_seconds() > settings.AQI_CACHE_TTL_SECONDS
         pollutants_coll = PollutantsCollection(
             pm2_5=PollutantDetail(concentration=record.pm2_5, unit="µg/m³"),
@@ -310,6 +569,8 @@ class AQIPersistenceService:
             model_valid_utc=record.model_valid_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
             model_valid_local=record.model_valid_local,
             retrieved_at_utc=record.retrieved_at_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            is_stale=is_stale,
+            cache_status="stale_cache" if is_stale else "fresh_cache",
         )
 
         return NearbyAQIGridItem(

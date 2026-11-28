@@ -92,6 +92,8 @@ class ProvenanceMetadata(BaseModel):
     model_valid_utc: str
     model_valid_local: str
     retrieved_at_utc: str
+    is_stale: bool = False
+    cache_status: str = "live"
 
 
 class CurrentAQIResponse(BaseModel):

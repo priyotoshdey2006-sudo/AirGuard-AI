@@ -3,8 +3,43 @@
 from datetime import datetime, timezone, timedelta
 import pytest
 import httpx
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from app.core.exceptions import UpstreamServiceUnavailableException
-from app.services.open_meteo import OpenMeteoService, _CACHE, _parse_to_utc
+from app.services.open_meteo import OpenMeteoService, _CACHE, _parse_to_utc, reset_runtime_caches
+
+
+@pytest.fixture(autouse=True)
+def isolated_test_db(tmp_path):
+    """Isolate database and runtime caches for every Open-Meteo unit test."""
+    from app.db import session as db_session
+
+    orig_engine = db_session.engine
+    orig_session_local = db_session.SessionLocal
+    orig_async_engine = db_session.async_engine
+    orig_async_session_local = db_session.AsyncSessionLocal
+
+    db_path = tmp_path / "open_meteo_unit.db"
+    sync_eng = create_engine(f"sqlite:///{db_path.as_posix()}", connect_args={"check_same_thread": False})
+    async_eng = create_async_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}", connect_args={"check_same_thread": False})
+
+    db_session.engine = sync_eng
+    db_session.SessionLocal = sessionmaker(bind=sync_eng, autocommit=False, autoflush=False)
+    db_session.async_engine = async_eng
+    db_session.AsyncSessionLocal = async_sessionmaker(bind=async_eng, expire_on_commit=False, autoflush=False)
+
+    db_session.init_db()
+    reset_runtime_caches()
+    yield
+    reset_runtime_caches()
+
+    db_session.engine = orig_engine
+    db_session.SessionLocal = orig_session_local
+    db_session.async_engine = orig_async_engine
+    db_session.AsyncSessionLocal = orig_async_session_local
+    sync_eng.dispose()
+    async_eng.sync_engine.dispose()
 
 
 MOCK_OPEN_METEO_JSON = {

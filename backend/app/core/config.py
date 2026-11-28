@@ -70,10 +70,14 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = ""
     DEFAULT_AI_PROVIDER: str = "gemini"  # gemini | groq | expert_fallback
 
-    # Environmental APIs
+    # Environmental APIs & Caching
     OPEN_METEO_BASE_URL: str = "https://air-quality-api.open-meteo.com/v1/air-quality"
     OPEN_METEO_WEATHER_URL: str = "https://api.open-meteo.com/v1/forecast"
-    AQI_CACHE_TTL_SECONDS: int = 1800  # 30 minutes cache
+    OPENWEATHER_API_KEY: str = ""
+    OPENWEATHER_AIR_POLLUTION_URL: str = "https://api.openweathermap.org/data/2.5/air_pollution"
+    AQI_CACHE_TTL_SECONDS: int = 1800  # 30 minutes fresh cache
+    AQI_STALE_MAX_AGE_SECONDS: int = 86400  # 24 hours max stale cache fallback
+    OPEN_METEO_RATE_LIMIT_COOLDOWN_SECONDS: int = 120
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
