@@ -3,13 +3,9 @@ import {
   Leaf,
   ShieldCheck,
   TrendingDown,
-  Wind,
   Trees,
   Award,
-  Info,
-  Car,
   Train,
-  Bike,
   Activity,
   Calendar,
   Sparkles,
@@ -342,7 +338,11 @@ export const EnvironmentalImpactTracker: React.FC = () => {
               <Train className="w-4 h-4 text-emerald-400" />
             </div>
 
-            <div className="h-60 w-full">
+            <div
+              className="h-60 w-full"
+              role="img"
+              aria-label={`Bar chart comparing round-trip carbon emissions in kg CO2 across transit modes for ${commuteDistanceKm * 2} km`}
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={modalComparisonData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(255, 255, 255, 0.07)" vertical={false} />
@@ -377,7 +377,11 @@ export const EnvironmentalImpactTracker: React.FC = () => {
               <Activity className="w-4 h-4 text-cyan-400" />
             </div>
 
-            <div className="h-60 w-full">
+            <div
+              className="h-60 w-full"
+              role="img"
+              aria-label="Area chart projecting 4-week cumulative CO2 offset in kg and avoided inhaled PM2.5 in mg"
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={weeklyProjectionData} margin={{ top: 10, right: 10, left: -20, bottom: 5 }}>
                   <defs>

@@ -7,7 +7,7 @@ from app.api.deps import get_current_user_optional, get_db
 from app.core.exceptions import UpstreamServiceUnavailableException
 from app.models.travel_log import TravelLog
 from app.models.user import User
-from app.schemas.aqi import CurrentAQIResponse
+from app.schemas.aqi import extract_primary_aqi_proxy
 from app.schemas.transport import (
     RouteCompareRequest,
     RouteCompareResponse,
@@ -18,15 +18,6 @@ from app.services.impact_calculator import impact_calculator
 from app.services.open_meteo import open_meteo_service
 
 router = APIRouter()
-
-
-def _extract_verified_ambient_aqi(aqi_data: CurrentAQIResponse) -> Optional[int]:
-    """Extract verified ambient AQI index from US EPA or CPCB model proxy schemas."""
-    if aqi_data.us_epa_model_proxy and aqi_data.us_epa_model_proxy.proxy_index is not None:
-        return aqi_data.us_epa_model_proxy.proxy_index
-    if aqi_data.cpcb_model_proxy and aqi_data.cpcb_model_proxy.proxy_index is not None:
-        return aqi_data.cpcb_model_proxy.proxy_index
-    return None
 
 
 @router.post("/compare-routes", response_model=RouteCompareResponse, tags=["Sustainable Transport"])
@@ -44,7 +35,7 @@ async def compare_transport_modes(payload: RouteCompareRequest):
             )
         ) from exc
 
-    ambient_aqi = _extract_verified_ambient_aqi(aqi_data)
+    ambient_aqi, _, _ = extract_primary_aqi_proxy(aqi_data)
     if ambient_aqi is None:
         raise UpstreamServiceUnavailableException(
             detail=(
@@ -86,8 +77,8 @@ def get_travel_logs(
     db: Session = Depends(get_db),
 ):
     """List recorded travel logs and environmental savings."""
-    query = db.query(TravelLog).order_by(TravelLog.created_at.desc()).limit(50)
+    query = db.query(TravelLog)
     if current_user:
         query = query.filter(TravelLog.user_id == current_user.id)
-    
-    return query.all()
+
+    return query.order_by(TravelLog.created_at.desc()).limit(50).all()

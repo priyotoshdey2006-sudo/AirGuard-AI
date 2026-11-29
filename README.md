@@ -38,7 +38,7 @@ AirGuard AI is a real-world, professionally engineered environmental intelligenc
 
 ## 🏗️ Technology Stack
 
-- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, React Router v6, Lucide Icons, Recharts, Leaflet / React-Leaflet
+- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, React Router v7, Lucide Icons, Recharts, Leaflet / React-Leaflet
 - **Backend**: Python 3.12+, FastAPI (ASGI), Pydantic v2, SQLAlchemy 2.0 (async), GeoAlchemy2
 - **Database**: PostgreSQL 16+ with PostGIS 3.x spatial extensions (with SQLite local development fallback)
 - **External Atmospheric Data**: Open-Meteo Air Quality & Weather API (ECMWF CAMS Global 0.4° model)
@@ -167,7 +167,7 @@ AirGuard AI includes comprehensive automated test suites spanning unit calculato
 ```bash
 python -m pytest backend/tests tests/test_integration.py -v
 ```
-**Status:** **61 passed, 2 skipped** (Live PostGIS tests safely skipped when PostgreSQL server is offline; run against local SQLite fallback).
+**Status:** **97 passed, 2 skipped** (Live PostGIS tests safely skipped when PostgreSQL server is offline; run against local SQLite fallback).
 
 ### Run Frontend Production Typecheck & Build:
 ```bash

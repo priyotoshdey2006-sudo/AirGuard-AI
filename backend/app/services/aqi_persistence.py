@@ -33,6 +33,7 @@ from app.schemas.aqi import (
     USEPAModelProxyResponse,
 )
 from app.schemas.spatial import NearbyAQIGridItem
+from app.services.geo_service import haversine_distance_km as _base_haversine_km
 
 
 STALE_NOTICE_MARKER = " IMPORTANT: Previously retrieved upstream model data"
@@ -71,15 +72,7 @@ def sanitize_temporal_processing(text: Optional[str], max_len: int = 255) -> str
 
 def haversine_distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Calculate the great-circle distance between two geographic coordinates in kilometers."""
-    r = 6371.0  # Mean radius of Earth in km
-    phi1 = math.radians(lat1)
-    phi2 = math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlambda = math.radians(lon2 - lon1)
-
-    a = math.sin(dphi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2.0) ** 2
-    c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
-    return round(r * c, 3)
+    return _base_haversine_km(lat1, lon1, lat2, lon2, precision=3)
 
 
 def _reconstruct_raw_payload_from_cache_row(row: AQICache) -> Dict[str, Any]:

@@ -38,14 +38,14 @@ class RouteCompareResponse(BaseModel):
 
 
 class TravelLogCreate(BaseModel):
-    mode: str
-    origin_name: str = "Origin"
-    destination_name: str = "Destination"
-    distance_km: float
-    duration_minutes: float = 0.0
-    avg_aqi_exposure: float = 50.0
-    co2_emitted_kg: float = 0.0
-    co2_saved_kg: float = 0.0
+    mode: str = Field(..., min_length=2, max_length=50)
+    origin_name: str = Field("Origin", max_length=200)
+    destination_name: str = Field("Destination", max_length=200)
+    distance_km: float = Field(..., gt=0.0, le=2000.0)
+    duration_minutes: float = Field(0.0, ge=0.0, le=10000.0)
+    avg_aqi_exposure: float = Field(50.0, ge=0.0, le=500.0)
+    co2_emitted_kg: float = Field(0.0, ge=0.0)
+    co2_saved_kg: float = Field(0.0, ge=0.0)
 
 
 class TravelLogResponse(BaseModel):

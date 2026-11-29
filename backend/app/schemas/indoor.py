@@ -1,6 +1,6 @@
 """Pydantic v2 schemas for Indoor Air Quality (IAQ) screening and dynamic response parameters."""
 
-from typing import Dict, Optional
+from typing import Optional
 from pydantic import BaseModel, Field
 
 

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, get_db
 from app.core.config import settings
+from app.core.exceptions import UnauthorizedException
 from app.core.security import create_access_token, get_password_hash, verify_password
 from app.models.user import User, UserProfile
 from app.schemas.user import (
@@ -82,6 +83,8 @@ def get_my_profile(
 ):
     """Retrieve authenticated user data and health preferences."""
     user = db.query(User).filter(User.id == current_user.id).first()
+    if not user:
+        raise UnauthorizedException("Authenticated user record not found")
 
     profile_resp = None
     if user.profile:

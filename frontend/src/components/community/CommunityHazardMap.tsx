@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CommunityReport } from '../../types';
 import {
   MapPin,
@@ -45,16 +45,42 @@ export const CommunityHazardMap: React.FC<Props> = ({
   const [category, setCategory] = useState('CONSTRUCTION_DUST');
   const [severity, setSeverity] = useState(3);
   const [reporterName] = useState('Local Citizen');
+  const modalRef = useRef<HTMLDivElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const triggerButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!showModal) return;
+    const focusTimer = window.setTimeout(() => {
+      titleInputRef.current?.focus();
+    }, 0);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowModal(false);
+        return;
+      }
+      if (e.key === 'Tab' && modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onKeyDown);
+      triggerButtonRef.current?.focus();
+    };
   }, [showModal]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -99,6 +125,8 @@ export const CommunityHazardMap: React.FC<Props> = ({
         </div>
 
         <button
+          ref={triggerButtonRef}
+          type="button"
           onClick={() => setShowModal(true)}
           className="relative group overflow-hidden flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-midnight-950 font-bold text-xs rounded-xl shadow-[0_4px_16px_rgba(16,185,129,0.3)] transition-all active:scale-95 shrink-0"
         >
@@ -145,9 +173,14 @@ export const CommunityHazardMap: React.FC<Props> = ({
           </span>
         </div>
 
-        {filteredReports.length === 0 ? (
-          <div className="text-center py-12 text-slate-500">
-            <CheckCircle2 className="w-10 h-10 text-emerald-500/30 mx-auto mb-2" />
+        {loading && filteredReports.length === 0 ? (
+          <div className="text-center py-12 text-slate-400" role="status" aria-live="polite">
+            <div className="w-8 h-8 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+            <p className="text-xs text-slate-400">Loading nearby community hazard reports...</p>
+          </div>
+        ) : filteredReports.length === 0 ? (
+          <div className="text-center py-12 text-slate-400">
+            <CheckCircle2 className="w-10 h-10 text-emerald-500/40 mx-auto mb-2" aria-hidden="true" />
             <p className="text-xs text-slate-400">No active pollution hazard reports in this sector.</p>
           </div>
         ) : (
@@ -181,7 +214,7 @@ export const CommunityHazardMap: React.FC<Props> = ({
 
                 <div className="mt-4 pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs text-slate-400">
                   <div className="flex items-center gap-1.5 text-[11px]">
-                    <Clock className="w-3 h-3 text-slate-500" />
+                    <Clock className="w-3 h-3 text-slate-400" aria-hidden="true" />
                     <span>{new Date(report.created_at).toLocaleDateString()}</span>
                   </div>
 
@@ -209,7 +242,7 @@ export const CommunityHazardMap: React.FC<Props> = ({
           aria-labelledby="report-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-midnight-950/80 backdrop-blur-xl animate-fadeIn"
         >
-          <div className="liquid-glass-overlay p-6 sm:p-7 rounded-3xl max-w-lg w-full shadow-2xl relative">
+          <div ref={modalRef} className="liquid-glass-overlay p-6 sm:p-7 rounded-3xl max-w-lg w-full shadow-2xl relative">
             <div className="flex items-center justify-between mb-5">
               <h3 id="report-modal-title" className="text-base font-bold text-white flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-400" aria-hidden="true" />
@@ -231,13 +264,14 @@ export const CommunityHazardMap: React.FC<Props> = ({
                   Incident Headline
                 </label>
                 <input
+                  ref={titleInputRef}
                   id="report-title-input"
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Open trash burning behind wholesale market"
-                  className="w-full bg-midnight-950/80 border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-400/50 shadow-inner"
+                  className="w-full bg-midnight-950/80 border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:border-emerald-400/50 shadow-inner"
                 />
               </div>
 
@@ -290,7 +324,7 @@ export const CommunityHazardMap: React.FC<Props> = ({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Describe location landmarks, visible smoke color, or wind drift..."
-                  className="w-full bg-midnight-950/80 border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-400/50 shadow-inner"
+                  className="w-full bg-midnight-950/80 border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:border-emerald-400/50 shadow-inner"
                 />
               </div>
 

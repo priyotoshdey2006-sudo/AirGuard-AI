@@ -4,15 +4,11 @@ import { Provenance } from '../../types';
 
 interface Props {
   provenance: Provenance;
-  source?: string;
-  timestamp?: string;
   className?: string;
 }
 
 export const ProvenanceBadge: React.FC<Props> = ({
   provenance,
-  source,
-  timestamp,
   className = '',
 }) => {
   if (provenance === 'OBSERVED' || provenance === 'MODEL_ANALYSIS') {

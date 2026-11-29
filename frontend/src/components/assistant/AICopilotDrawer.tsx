@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChatMessage, SensitivityLevel } from '../../types';
-import { MessageSquare, Send, Sparkles, X, Bot, User, ShieldAlert } from 'lucide-react';
+import { Send, Sparkles, X, Bot, User } from 'lucide-react';
 import { MarkdownRenderer } from '../common/MarkdownRenderer';
 
 interface Props {
@@ -24,6 +24,9 @@ export const AICopilotDrawer: React.FC<Props> = ({
 }) => {
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -32,6 +35,39 @@ export const AICopilotDrawer: React.FC<Props> = ({
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  // Manage dialog focus on open/close and trap Tab navigation inside drawer
+  useEffect(() => {
+    if (!isOpen) return;
+    previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
+    const focusTimer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 0);
+
+    const handleTabTrap = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !drawerRef.current) return;
+      const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handleTabTrap);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleTabTrap);
+      previouslyFocusedRef.current?.focus?.();
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -52,6 +88,7 @@ export const AICopilotDrawer: React.FC<Props> = ({
 
   return (
     <div
+      ref={drawerRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="copilot-drawer-title"
@@ -165,6 +202,7 @@ export const AICopilotDrawer: React.FC<Props> = ({
           Ask AirGuard Copilot
         </label>
         <input
+          ref={inputRef}
           id="copilot-chat-input"
           type="text"
           value={input}

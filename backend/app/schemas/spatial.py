@@ -1,6 +1,6 @@
 """Pydantic schemas for geospatial air quality queries and spatial grid responses."""
 
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 from pydantic import BaseModel, Field
 from app.schemas.aqi import (
     CPCBModelProxyResponse,

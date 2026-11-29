@@ -1,12 +1,12 @@
 """High-level recommendation service coordinating AQI forecast and AI routines."""
 
-from typing import Any, Dict, List
+from typing import Any, Dict
 from app.core.exceptions import UpstreamServiceUnavailableException
-from app.schemas.aqi import ProvenanceEnum
+from app.schemas.aqi import extract_primary_aqi_proxy
 from app.schemas.recommendations import RoutineRequest, RoutineResponse
 from app.services.ai_engine import ai_engine
 from app.services.indoor_estimator import calculate_indoor_screening
-from app.services.open_meteo import get_aqi_category_and_color, open_meteo_service
+from app.services.open_meteo import open_meteo_service
 
 
 class RecommendationService:
@@ -15,11 +15,8 @@ class RecommendationService:
         """Fetch live environmental forecast curve and generate personalized plan grounded in verified model metrics."""
         # Retrieve verified current atmospheric analysis
         aqi_data = await open_meteo_service.get_current_aqi(lat=request.latitude, lon=request.longitude)
-        if aqi_data.us_epa_model_proxy and aqi_data.us_epa_model_proxy.proxy_index is not None:
-            current_aqi = aqi_data.us_epa_model_proxy.proxy_index
-        elif aqi_data.cpcb_model_proxy and aqi_data.cpcb_model_proxy.proxy_index is not None:
-            current_aqi = aqi_data.cpcb_model_proxy.proxy_index
-        else:
+        current_aqi, _, _ = extract_primary_aqi_proxy(aqi_data)
+        if current_aqi is None:
             raise UpstreamServiceUnavailableException(
                 detail=(
                     "Upstream AQI model proxy is unavailable for daily routine planning. "

@@ -160,14 +160,17 @@ export const EcoCommutePlanner: React.FC<Props> = ({ comparison, loading, error,
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-200">
+                <caption className="sr-only">
+                  Comparison of urban transit modes by duration, carbon footprint, net CO2 saved, inhaled exposure, and recommendation
+                </caption>
                 <thead className="bg-midnight-950/60 text-slate-400 uppercase text-[10px] font-bold tracking-wider border-b border-white/[0.06]">
                   <tr>
-                    <th className="py-3 px-4">Transit Mode</th>
-                    <th className="py-3 px-4">Duration</th>
-                    <th className="py-3 px-4">CO2 Footprint</th>
-                    <th className="py-3 px-4">Net CO2 Saved</th>
-                    <th className="py-3 px-4">Inhaled Exposure</th>
-                    <th className="py-3 px-4">Clinical Recommendation</th>
+                    <th scope="col" className="py-3 px-4">Transit Mode</th>
+                    <th scope="col" className="py-3 px-4">Duration</th>
+                    <th scope="col" className="py-3 px-4">CO2 Footprint</th>
+                    <th scope="col" className="py-3 px-4">Net CO2 Saved</th>
+                    <th scope="col" className="py-3 px-4">Inhaled Exposure</th>
+                    <th scope="col" className="py-3 px-4">Clinical Recommendation</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.04]">

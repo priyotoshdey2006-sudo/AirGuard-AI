@@ -15,6 +15,8 @@ from starlette.responses import JSONResponse
 
 
 class SlidingWindowRateLimiter(BaseHTTPMiddleware):
+    _instances: list["SlidingWindowRateLimiter"] = []
+
     def __init__(
         self,
         app,
@@ -26,6 +28,13 @@ class SlidingWindowRateLimiter(BaseHTTPMiddleware):
         self.window_seconds = window_seconds
         # In-memory storage: IP -> deque of request timestamps
         self._ip_history: Dict[str, deque] = defaultdict(deque)
+        SlidingWindowRateLimiter._instances.append(self)
+
+    @classmethod
+    def reset_all(cls) -> None:
+        """Clear in-memory rate-limit counters (intended for isolated test teardown)."""
+        for instance in cls._instances:
+            instance._ip_history.clear()
 
     async def dispatch(self, request: Request, call_next) -> Response:
         # Exclude documentation and health check endpoints from rate limiting

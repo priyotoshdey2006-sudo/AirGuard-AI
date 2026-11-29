@@ -22,6 +22,7 @@ def list_community_reports(
     lon: Optional[float] = Query(None, ge=-180.0, le=180.0),
     radius_km: Optional[float] = Query(50.0, ge=1.0, le=500.0),
     category: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
 ):
     """Retrieve community-reported environmental hazards with optional spatial radius filter."""
@@ -29,7 +30,7 @@ def list_community_reports(
     if category and category.upper() != "ALL":
         query = query.filter(CommunityReport.category == category.upper())
 
-    raw_reports = query.all()
+    raw_reports = query.limit(limit).all()
 
     formatted_reports: List[CommunityReportResponse] = []
     for r in raw_reports:

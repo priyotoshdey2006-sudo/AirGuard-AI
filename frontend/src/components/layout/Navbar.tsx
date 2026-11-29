@@ -8,7 +8,6 @@ import {
   Home,
   Navigation,
   Users,
-  MessageSquare,
   Leaf,
   Info,
   ChevronDown,

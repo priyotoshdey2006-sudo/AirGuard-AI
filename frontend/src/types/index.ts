@@ -18,8 +18,6 @@ export interface Pollutants {
   uv_index: number | null;
 }
 
-type float = number;
-
 export interface CurrentAQI {
   latitude: number;
   longitude: number;

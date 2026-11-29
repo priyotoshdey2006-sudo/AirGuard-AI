@@ -1,8 +1,7 @@
 """Pydantic v2 schemas for Air Quality monitoring, forecasts, and provenance tracking."""
 
-from datetime import datetime
 from enum import Enum
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from pydantic import BaseModel, Field
 
 
@@ -119,3 +118,22 @@ class ForecastAQIResponse(BaseModel):
     location: LocationMetadata
     provenance: ProvenanceMetadata
     forecast_series: List[HourlyForecastItem]
+
+
+def extract_primary_aqi_proxy(
+    aqi_data: CurrentAQIResponse,
+) -> Tuple[Optional[int], Optional[str], Optional[str]]:
+    """Extract (proxy_index, category, dominant_pollutant) preferring US EPA over CPCB proxy."""
+    if aqi_data.us_epa_model_proxy and aqi_data.us_epa_model_proxy.proxy_index is not None:
+        return (
+            aqi_data.us_epa_model_proxy.proxy_index,
+            aqi_data.us_epa_model_proxy.category,
+            aqi_data.us_epa_model_proxy.dominant_pollutant,
+        )
+    if aqi_data.cpcb_model_proxy and aqi_data.cpcb_model_proxy.proxy_index is not None:
+        return (
+            aqi_data.cpcb_model_proxy.proxy_index,
+            aqi_data.cpcb_model_proxy.category,
+            aqi_data.cpcb_model_proxy.dominant_pollutant,
+        )
+    return (None, None, None)

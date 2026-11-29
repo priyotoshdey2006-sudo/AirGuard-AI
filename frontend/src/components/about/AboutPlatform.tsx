@@ -4,14 +4,9 @@ import {
   Award,
   Database,
   Cpu,
-  BookOpen,
-  CheckCircle2,
-  ExternalLink,
   Lock,
   Compass,
-  FileText,
   AlertTriangle,
-  Github,
   Heart,
 } from 'lucide-react';
 

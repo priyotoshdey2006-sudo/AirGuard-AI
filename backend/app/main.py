@@ -3,6 +3,7 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
@@ -69,11 +70,47 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(
         status_code=422,
         content={
-            "detail": exc.errors(),
+            "detail": jsonable_encoder(exc.errors()),
             "status_code": 422,
             "error_type": "ValidationError",
         },
     )
+
+class SecurityHeadersMiddleware:
+    """Pure ASGI middleware appending defensive HTTP security headers without buffering responses."""
+
+    BASE_HEADERS = [
+        (b"x-content-type-options", b"nosniff"),
+        (b"x-frame-options", b"DENY"),
+        (b"referrer-policy", b"strict-origin-when-cross-origin"),
+        (b"permissions-policy", b"geolocation=(), microphone=(), camera=()"),
+        (b"x-permitted-cross-domain-policies", b"none"),
+    ]
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "")
+
+        async def send_with_security_headers(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                existing_names = {name.lower() for name, _ in headers}
+                for name, value in self.BASE_HEADERS:
+                    if name not in existing_names:
+                        headers.append((name, value))
+                if path.startswith(f"{settings.API_V1_STR}/auth") and b"cache-control" not in existing_names:
+                    headers.append((b"cache-control", b"no-store"))
+                message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_with_security_headers)
+
 
 def get_cors_middleware_kwargs(origins: list[str], environment: str) -> dict:
     """Build non-breaking CORS middleware options with a wildcard allow_credentials guard."""
@@ -104,6 +141,9 @@ app.add_middleware(
     max_requests=settings.RATE_LIMIT_PER_MINUTE if hasattr(settings, "RATE_LIMIT_PER_MINUTE") else 60,
     window_seconds=60,
 )
+
+# Mount defensive HTTP security headers as outermost middleware
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Mount API v1 router
 app.include_router(api_router, prefix=settings.API_V1_STR)

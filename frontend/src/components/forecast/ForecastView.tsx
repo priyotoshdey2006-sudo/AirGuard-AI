@@ -10,7 +10,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { Clock, TrendingUp, Sparkles, Sun, Calendar } from 'lucide-react';
+import { Clock, TrendingUp, Sparkles, Sun } from 'lucide-react';
 
 interface Props {
   forecast: ForecastData | null;
@@ -35,7 +35,7 @@ export const ForecastView: React.FC<Props> = ({ forecast, loading }) => {
   if (!forecast) {
     return (
       <div className="liquid-glass-card p-8 rounded-3xl text-center max-w-md mx-auto my-12 border border-white/[0.08]">
-        <Clock className="w-12 h-12 text-slate-500 mx-auto mb-3" />
+        <Clock className="w-12 h-12 text-slate-400 mx-auto mb-3" aria-hidden="true" />
         <h3 className="text-base font-bold text-white">No Forecast Telemetry Available</h3>
         <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
           Select a geographic coordinate or target city to load 24-hour diurnal atmospheric curves.
@@ -46,14 +46,6 @@ export const ForecastView: React.FC<Props> = ({ forecast, loading }) => {
 
   const hourlyList: HourlyForecast[] = Array.isArray(forecast.hourly)
     ? forecast.hourly
-    : Array.isArray((forecast as any).forecast_series)
-    ? (forecast as any).forecast_series.map((item: any) => ({
-        time: item.time_local || item.time_utc || item.time || '',
-        aqi_us: item.us_proxy_index ?? item.cpcb_proxy_index ?? item.aqi_us ?? 0,
-        pm2_5: item.pm2_5 ?? 0,
-        pm10: item.pm10 ?? 0,
-        category: item.category || 'Moderate',
-      }))
     : [];
 
   // Format hourly chart data
@@ -126,7 +118,11 @@ export const ForecastView: React.FC<Props> = ({ forecast, loading }) => {
           </div>
         </div>
 
-        <div className="h-72 sm:h-80 w-full">
+        <div
+          className="h-72 sm:h-80 w-full"
+          role="img"
+          aria-label="24-hour hourly area chart showing projected US AQI and PM2.5 concentrations"
+        >
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
               <defs>

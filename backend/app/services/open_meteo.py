@@ -381,6 +381,59 @@ class OpenMeteoService:
         """Fetch real atmospheric data from Open-Meteo."""
         return await self._http_get_json(url, client_override=client_override)
 
+    @staticmethod
+    def _extract_openweather_coords(coord: Any, lat: float, lon: float) -> tuple[float, float]:
+        """Extract grid coordinates from OpenWeather dict or list `coord` field."""
+        if isinstance(coord, dict):
+            ow_lat = float(coord["lat"]) if coord.get("lat") is not None else lat
+            ow_lon = float(coord["lon"]) if coord.get("lon") is not None else lon
+            return ow_lat, ow_lon
+        if isinstance(coord, list) and len(coord) >= 2:
+            return float(coord[1]), float(coord[0])
+        return lat, lon
+
+    @staticmethod
+    def _parse_openweather_forecast(
+        forecast_res: Any,
+    ) -> tuple[List[str], List[Optional[float]], List[Optional[float]], List[Optional[float]]]:
+        """Parse hourly series arrays from OpenWeather Air Pollution forecast response."""
+        hourly_times: List[str] = []
+        hourly_pm25: List[Optional[float]] = []
+        hourly_pm10: List[Optional[float]] = []
+        hourly_no2: List[Optional[float]] = []
+
+        if isinstance(forecast_res, httpx.HTTPStatusError):
+            logger.warning(
+                f"OpenWeather forecast endpoint returned HTTP {forecast_res.response.status_code}; "
+                "proceeding with current observations only."
+            )
+            return hourly_times, hourly_pm25, hourly_pm10, hourly_no2
+        if isinstance(forecast_res, Exception):
+            logger.warning(
+                f"OpenWeather forecast endpoint failed ({type(forecast_res).__name__}); "
+                "proceeding with current observations only."
+            )
+            return hourly_times, hourly_pm25, hourly_pm10, hourly_no2
+        if not isinstance(forecast_res, dict):
+            return hourly_times, hourly_pm25, hourly_pm10, hourly_no2
+
+        for entry in (forecast_res.get("list") or [])[:24]:
+            if not isinstance(entry, dict) or entry.get("dt") is None:
+                continue
+            try:
+                f_iso = datetime.fromtimestamp(int(entry["dt"]), tz=timezone.utc).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"
+                )
+            except (TypeError, ValueError, OSError):
+                continue
+            f_comp = entry.get("components") or {}
+            hourly_times.append(f_iso)
+            hourly_pm25.append(_get_non_negative_float(f_comp.get("pm2_5")))
+            hourly_pm10.append(_get_non_negative_float(f_comp.get("pm10")))
+            hourly_no2.append(_get_non_negative_float(f_comp.get("no2")))
+
+        return hourly_times, hourly_pm25, hourly_pm10, hourly_no2
+
     async def _fetch_from_openweather(
         self,
         lat: float,
@@ -405,11 +458,9 @@ class OpenMeteoService:
         forecast_url = f"{base}/forecast?lat={lat}&lon={lon}&appid={api_key}"
 
         try:
-            current_task = self._http_get_json(current_url, client_override=client_override)
-            forecast_task = self._http_get_json(forecast_url, client_override=client_override)
             current_res, forecast_res = await asyncio.gather(
-                current_task,
-                forecast_task,
+                self._http_get_json(current_url, client_override=client_override),
+                self._http_get_json(forecast_url, client_override=client_override),
                 return_exceptions=True,
             )
         except Exception as exc:
@@ -428,12 +479,8 @@ class OpenMeteoService:
             else:
                 logger.error(f"OpenWeather current endpoint returned HTTP {status_code}.")
             return None
-        if isinstance(current_res, Exception):
-            logger.error(f"OpenWeather current endpoint failed ({type(current_res).__name__}).")
-            return None
-
-        if not isinstance(current_res, dict):
-            logger.error("OpenWeather returned invalid non-dict JSON.")
+        if isinstance(current_res, Exception) or not isinstance(current_res, dict):
+            logger.error("OpenWeather current endpoint failed or returned invalid JSON.")
             return None
 
         current_list = current_res.get("list") or []
@@ -447,18 +494,7 @@ class OpenMeteoService:
             logger.error("OpenWeather current item missing components.")
             return None
 
-        coord = current_res.get("coord")
-        ow_lat = lat
-        ow_lon = lon
-        if isinstance(coord, dict):
-            if coord.get("lat") is not None:
-                ow_lat = float(coord["lat"])
-            if coord.get("lon") is not None:
-                ow_lon = float(coord["lon"])
-        elif isinstance(coord, list) and len(coord) >= 2:
-            # OpenWeather forecast sometimes uses [lon, lat] or [lat, lon]
-            ow_lon = float(coord[0])
-            ow_lat = float(coord[1])
+        ow_lat, ow_lon = self._extract_openweather_coords(current_res.get("coord"), lat, lon)
 
         dt_raw = current_item.get("dt")
         current_time_iso: Optional[str] = None
@@ -470,40 +506,9 @@ class OpenMeteoService:
             except (TypeError, ValueError, OSError):
                 current_time_iso = None
 
-        hourly_times: List[str] = []
-        hourly_pm25: List[Optional[float]] = []
-        hourly_pm10: List[Optional[float]] = []
-        hourly_no2: List[Optional[float]] = []
-
-        if isinstance(forecast_res, httpx.HTTPStatusError):
-            logger.warning(
-                f"OpenWeather forecast endpoint returned HTTP {forecast_res.response.status_code}; "
-                "proceeding with current observations only."
-            )
-        elif isinstance(forecast_res, Exception):
-            logger.warning(
-                f"OpenWeather forecast endpoint failed ({type(forecast_res).__name__}); "
-                "proceeding with current observations only."
-            )
-        elif isinstance(forecast_res, dict):
-            forecast_list = forecast_res.get("list") or []
-            for entry in forecast_list[:24]:
-                if not isinstance(entry, dict):
-                    continue
-                f_dt = entry.get("dt")
-                if f_dt is None:
-                    continue
-                try:
-                    f_iso = datetime.fromtimestamp(
-                        int(f_dt), tz=timezone.utc
-                    ).strftime("%Y-%m-%dT%H:%M:%SZ")
-                except (TypeError, ValueError, OSError):
-                    continue
-                f_comp = entry.get("components") or {}
-                hourly_times.append(f_iso)
-                hourly_pm25.append(_get_non_negative_float(f_comp.get("pm2_5")))
-                hourly_pm10.append(_get_non_negative_float(f_comp.get("pm10")))
-                hourly_no2.append(_get_non_negative_float(f_comp.get("no2")))
+        hourly_times, hourly_pm25, hourly_pm10, hourly_no2 = self._parse_openweather_forecast(
+            forecast_res
+        )
 
         _clear_provider_cooldown("openweather")
 
@@ -780,6 +785,41 @@ class OpenMeteoService:
     # Current AQI
     # -----------------------------------------------------------------
 
+    @staticmethod
+    def _build_location_metadata(lat: float, lon: float, raw_data: Dict[str, Any]) -> LocationMetadata:
+        return LocationMetadata(
+            latitude=lat,
+            longitude=lon,
+            grid_latitude=float(raw_data.get("latitude", lat)),
+            grid_longitude=float(raw_data.get("longitude", lon)),
+            timezone=raw_data.get("timezone", "UTC"),
+        )
+
+    @staticmethod
+    def _build_provenance_metadata(
+        raw_data: Dict[str, Any],
+        data_provenance: str,
+        model_valid_utc: str,
+        model_valid_local: str,
+    ) -> ProvenanceMetadata:
+        provider_meta = _get_provider_meta(raw_data)
+        cache_status, is_stale = _get_cache_status(raw_data)
+        return ProvenanceMetadata(
+            source_provider=provider_meta["source_provider"],
+            native_atmospheric_model=provider_meta["native_atmospheric_model"],
+            native_spatial_resolution=provider_meta["native_spatial_resolution"],
+            native_temporal_resolution=provider_meta["native_temporal_resolution"],
+            temporal_processing=_get_temporal_processing(raw_data),
+            data_provenance=data_provenance,
+            is_ground_observation=provider_meta["is_ground_observation"],
+            model_cycle_utc=None,
+            model_valid_utc=model_valid_utc,
+            model_valid_local=model_valid_local,
+            retrieved_at_utc=_get_retrieval_timestamp(raw_data),
+            is_stale=is_stale,
+            cache_status=cache_status,
+        )
+
     def _build_current_aqi_response(
         self,
         lat: float,
@@ -788,12 +828,8 @@ class OpenMeteoService:
     ) -> CurrentAQIResponse:
         """Transform a normalized payload dict into CurrentAQIResponse."""
         current = raw_data.get("current") or {}
-        tz_name = raw_data.get("timezone", "UTC")
         utc_offset_sec = int(raw_data.get("utc_offset_seconds", 0))
         tz_local = timezone(timedelta(seconds=utc_offset_sec))
-
-        grid_lat = float(raw_data.get("latitude", lat))
-        grid_lon = float(raw_data.get("longitude", lon))
 
         pm2_5_val = _get_non_negative_float(current.get("pm2_5"))
         pm10_val = _get_non_negative_float(current.get("pm10"))
@@ -839,27 +875,11 @@ class OpenMeteoService:
 
         dt_utc = _parse_to_utc(current.get("time"))
         dt_local = dt_utc.astimezone(tz_local)
-        model_valid_utc_str = dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
-        model_valid_local_str = dt_local.isoformat()
-        retrieved_at = _get_retrieval_timestamp(raw_data)
-
-        provider_meta = _get_provider_meta(raw_data)
-        cache_status, is_stale = _get_cache_status(raw_data)
-
-        provenance = ProvenanceMetadata(
-            source_provider=provider_meta["source_provider"],
-            native_atmospheric_model=provider_meta["native_atmospheric_model"],
-            native_spatial_resolution=provider_meta["native_spatial_resolution"],
-            native_temporal_resolution=provider_meta["native_temporal_resolution"],
-            temporal_processing=_get_temporal_processing(raw_data),
+        provenance = self._build_provenance_metadata(
+            raw_data=raw_data,
             data_provenance="MODEL_ANALYSIS",
-            is_ground_observation=provider_meta["is_ground_observation"],
-            model_cycle_utc=None,
-            model_valid_utc=model_valid_utc_str,
-            model_valid_local=model_valid_local_str,
-            retrieved_at_utc=retrieved_at,
-            is_stale=is_stale,
-            cache_status=cache_status,
+            model_valid_utc=dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            model_valid_local=dt_local.isoformat(),
         )
 
         pollutants_coll = PollutantsCollection(
@@ -875,13 +895,7 @@ class OpenMeteoService:
         )
 
         return CurrentAQIResponse(
-            location=LocationMetadata(
-                latitude=lat,
-                longitude=lon,
-                grid_latitude=grid_lat,
-                grid_longitude=grid_lon,
-                timezone=tz_name,
-            ),
+            location=self._build_location_metadata(lat, lon, raw_data),
             cpcb_model_proxy=CPCBModelProxyResponse(**cpcb_result),
             us_epa_model_proxy=USEPAModelProxyResponse(**epa_result),
             pollutants=pollutants_coll,
@@ -924,12 +938,8 @@ class OpenMeteoService:
         pm10_series = hourly.get("pm10") or []
         no2_series = hourly.get("nitrogen_dioxide") or []
 
-        tz_name = raw_data.get("timezone", "UTC")
         utc_offset_sec = int(raw_data.get("utc_offset_seconds", 0))
         tz_local = timezone(timedelta(seconds=utc_offset_sec))
-
-        grid_lat = float(raw_data.get("latitude", lat))
-        grid_lon = float(raw_data.get("longitude", lon))
 
         forecast_items: List[HourlyForecastItem] = []
         for i, t_str in enumerate(times):
@@ -977,36 +987,15 @@ class OpenMeteoService:
             if forecast_items
             else datetime.now(tz_local).isoformat()
         )
-        retrieved_at = _get_retrieval_timestamp(raw_data)
-
-        provider_meta = _get_provider_meta(raw_data)
-        cache_status, is_stale = _get_cache_status(raw_data)
-
-        provenance = ProvenanceMetadata(
-            source_provider=provider_meta["source_provider"],
-            native_atmospheric_model=provider_meta["native_atmospheric_model"],
-            native_spatial_resolution=provider_meta["native_spatial_resolution"],
-            native_temporal_resolution=provider_meta["native_temporal_resolution"],
-            temporal_processing=_get_temporal_processing(raw_data),
-            data_provenance="MODEL_FORECAST",
-            is_ground_observation=provider_meta["is_ground_observation"],
-            model_cycle_utc=None,
-            model_valid_utc=first_utc,
-            model_valid_local=first_local,
-            retrieved_at_utc=retrieved_at,
-            is_stale=is_stale,
-            cache_status=cache_status,
-        )
 
         return ForecastAQIResponse(
-            location=LocationMetadata(
-                latitude=lat,
-                longitude=lon,
-                grid_latitude=grid_lat,
-                grid_longitude=grid_lon,
-                timezone=tz_name,
+            location=self._build_location_metadata(lat, lon, raw_data),
+            provenance=self._build_provenance_metadata(
+                raw_data=raw_data,
+                data_provenance="MODEL_FORECAST",
+                model_valid_utc=first_utc,
+                model_valid_local=first_local,
             ),
-            provenance=provenance,
             forecast_series=forecast_items,
         )
 

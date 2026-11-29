@@ -1,7 +1,7 @@
 import React from 'react';
 import { CurrentAQI } from '../../types';
 import { ProvenanceBadge } from '../common/ProvenanceBadge';
-import { AlertCircle, Wind, Info, Activity, ShieldCheck, Droplets, Sun, Sparkles } from 'lucide-react';
+import { AlertCircle, Wind, Info, Activity, ShieldCheck } from 'lucide-react';
 
 interface Props {
   data: CurrentAQI | null;
@@ -120,8 +120,8 @@ export const AQIDashboard: React.FC<Props> = ({ data, loading, onRefresh }) => {
   const formattedTime = (() => {
     const rawTime =
       data.timestamp ||
-      (data as any).provenance?.model_valid_local ||
-      (data as any).provenance?.model_valid_utc;
+      data.model_valid_local ||
+      data.model_valid_utc;
     if (!rawTime) return 'Recent';
     const date = new Date(rawTime);
     return isNaN(date.getTime())

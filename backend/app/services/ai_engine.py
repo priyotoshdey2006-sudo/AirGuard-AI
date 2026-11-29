@@ -1,7 +1,7 @@
 """AI Engine service with Gemini 2.0, Groq, and Deterministic Fallback."""
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 from app.core.config import settings
 from app.core.logging import logger
 from app.schemas.aqi import ProvenanceEnum
@@ -193,6 +193,33 @@ class AIEngineService:
         self.groq_key = settings.GROQ_API_KEY
         self.expert = DeterministicExpertEngine()
 
+    def _has_usable_gemini_key(self) -> bool:
+        """Return True when a non-placeholder Gemini API key is configured."""
+        return bool(self.gemini_key and self.gemini_key.strip() and not self.gemini_key.startswith("your-"))
+
+    def _generate_gemini_text(self, prompt: str) -> str:
+        """Invoke Gemini 2.0 Flash synchronously with the configured API key."""
+        from google import genai
+
+        client = genai.Client(api_key=self.gemini_key)
+        response = client.models.generate_content(
+            model="gemini-2.0-flash",
+            contents=prompt,
+        )
+        return (response.text or "").strip()
+
+    @staticmethod
+    def _strip_json_fences(raw_text: str) -> str:
+        """Strip optional Markdown code fences around JSON payloads."""
+        text = raw_text.strip()
+        if text.startswith("```json"):
+            text = text[7:]
+        elif text.startswith("```"):
+            text = text[3:]
+        if text.endswith("```"):
+            text = text[:-3]
+        return text.strip()
+
     async def get_routine_plan(
         self,
         sensitivity: str,
@@ -200,11 +227,9 @@ class AIEngineService:
         hourly_forecast: List[Dict[str, Any]],
         activities: List[str],
     ) -> RoutineResponse:
-        """Generate personalized daily routine via Gemini, Groq, or deterministic fallback."""
-        if self.gemini_key and self.gemini_key.strip() and not self.gemini_key.startswith("your-"):
+        """Generate personalized daily routine via Gemini or deterministic fallback."""
+        if self._has_usable_gemini_key():
             try:
-                from google import genai
-                client = genai.Client(api_key=self.gemini_key)
                 prompt = (
                     f"You are AirGuard AI. Output STRICT JSON conforming to this schema:\n"
                     f"{{\n"
@@ -220,17 +245,8 @@ class AIEngineService:
                     f"Hourly forecast samples: {json.dumps(hourly_forecast[:8])}.\n"
                     f"Ground your advice strictly in the provided figures. No hallucinations."
                 )
-                response = client.models.generate_content(
-                    model="gemini-2.0-flash",
-                    contents=prompt,
-                )
-                text = response.text.strip()
-                if text.startswith("```json"):
-                    text = text[7:]
-                if text.endswith("```"):
-                    text = text[:-3]
-                parsed = json.loads(text.strip())
-                
+                parsed = json.loads(self._strip_json_fences(self._generate_gemini_text(prompt)))
+
                 windows = [ActivityWindow(**w) for w in parsed.get("activity_windows", [])]
                 return RoutineResponse(
                     sensitivity_level=sensitivity,
@@ -254,10 +270,8 @@ class AIEngineService:
         if context.current_aqi is None or not context.is_live_data_available:
             return self.expert.generate_chat_reply(message, context)
 
-        if self.gemini_key and self.gemini_key.strip() and not self.gemini_key.startswith("your-"):
+        if self._has_usable_gemini_key():
             try:
-                from google import genai
-                client = genai.Client(api_key=self.gemini_key)
                 prompt = (
                     f"System: You are AirGuard Copilot, an environmental intelligence assistant. "
                     f"Grounded verified data: Location={context.location}, Current AQI={context.current_aqi} ({context.category}), "
@@ -265,12 +279,9 @@ class AIEngineService:
                     f"Rule: NEVER fabricate environmental numbers. Answer concisely and empathetically with preventive actions.\n\n"
                     f"User Query: {message}"
                 )
-                response = client.models.generate_content(
-                    model="gemini-2.0-flash",
-                    contents=prompt,
-                )
+                reply_text = self._generate_gemini_text(prompt)
                 return ChatResponse(
-                    reply=response.text.strip(),
+                    reply=reply_text,
                     session_id="gemini-session",
                     model_provider="Google-Gemini-2.0-Flash",
                     context_used=context,

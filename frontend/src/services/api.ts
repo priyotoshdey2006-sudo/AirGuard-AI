@@ -1,7 +1,9 @@
 import {
   CommunityReport,
   CurrentAQI,
+  DailyForecast,
   ForecastData,
+  HourlyForecast,
   IndoorGuidance,
   Pollutants,
   Provenance,
@@ -9,6 +11,77 @@ import {
   RoutinePlan,
   SensitivityLevel,
 } from '../types';
+
+type RawPollutantField = number | null | undefined | { concentration?: number | null };
+
+interface RawProvenance {
+  data_provenance?: string;
+  source_provider?: string;
+  native_atmospheric_model?: string;
+  native_spatial_resolution?: string;
+  model_valid_utc?: string;
+  model_valid_local?: string;
+}
+
+interface RawProxy {
+  proxy_index?: number | null;
+  category?: string;
+  dominant_pollutant?: string;
+}
+
+interface RawCurrentAQIResponse {
+  latitude?: number;
+  longitude?: number;
+  location_name?: string;
+  aqi_us?: number | null;
+  aqi_european?: number | null;
+  category?: string;
+  category_color?: string;
+  dominant_pollutant?: string;
+  health_advice?: string;
+  timestamp?: string;
+  location?: CurrentAQI['location'];
+  us_epa_model_proxy?: RawProxy;
+  cpcb_model_proxy?: RawProxy;
+  pollutants?: Record<string, RawPollutantField>;
+  provenance?: RawProvenance | string;
+}
+
+interface RawHourlyForecastItem {
+  time_local?: string;
+  time_utc?: string;
+  time?: string;
+  us_proxy_index?: number | null;
+  cpcb_proxy_index?: number | null;
+  aqi_us?: number | null;
+  pm2_5?: number | null;
+  pm10?: number | null;
+  category?: string | null;
+}
+
+interface RawForecastResponse {
+  latitude?: number;
+  longitude?: number;
+  location?: { latitude?: number; longitude?: number };
+  forecast_series?: RawHourlyForecastItem[];
+  hourly?: RawHourlyForecastItem[];
+  daily?: DailyForecast[];
+  provenance?: RawProvenance | string;
+}
+
+interface RawIndoorScreeningResponse {
+  outdoor_ambient_pm2_5?: number;
+  scenario_based_heuristic_estimates?: {
+    favorable_envelope_scenario_ug_m3?: number;
+    unfavorable_envelope_scenario_ug_m3?: number;
+  };
+  purifier_engineering_estimate?: {
+    equivalent_ach?: number;
+  };
+  ventilation_status?: {
+    advisory?: string;
+  };
+}
 
 // In production on Vercel, requests are dispatched to the deployed Render backend via VITE_API_BASE_URL.
 // In local development, it falls back to '/api/v1' which is proxied by Vite to http://localhost:8000.
@@ -23,7 +96,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return res.json();
 }
 
-function extractPollutantConcentration(field: any): number | null {
+function extractPollutantConcentration(field: RawPollutantField): number | null {
   if (field == null) return null;
   if (typeof field === 'number') return isNaN(field) ? null : field;
   if (typeof field === 'object' && field.concentration !== undefined) {
@@ -45,7 +118,7 @@ function getCategoryColor(aqi: number | null | undefined): string {
   return '#7f1d1d';
 }
 
-function getHealthAdvice(category: string, aqi: number | null | undefined): string {
+function getHealthAdvice(aqi: number | null | undefined): string {
   if (aqi == null) return 'Atmospheric measurement data currently unavailable.';
   if (aqi > 200) {
     return 'Severe air quality warning. Minimize outdoor exposure. Keep certified N95 respirators equipped if travelling outdoors and maintain active indoor HEPA filtration.';
@@ -85,7 +158,8 @@ function pm25ToUsAqi(pm25: number): number {
 export const api = {
   async getCurrentAQI(lat: number, lon: number): Promise<CurrentAQI> {
     const res = await fetch(`${API_BASE}/aqi/current?lat=${lat}&lon=${lon}`);
-    const raw = await handleResponse<any>(res);
+    const raw = await handleResponse<RawCurrentAQIResponse>(res);
+    const provObj = typeof raw.provenance === 'object' ? raw.provenance : undefined;
 
     // Support both flattened and nested FastAPI CurrentAQIResponse schemas
     const latitude = typeof raw.latitude === 'number' ? raw.latitude : (raw.location?.latitude ?? lat);
@@ -108,7 +182,7 @@ export const api = {
       raw.us_epa_model_proxy?.dominant_pollutant ||
       raw.cpcb_model_proxy?.dominant_pollutant ||
       'pm2_5';
-    const provStr = raw.provenance?.data_provenance || raw.provenance || 'MODEL_ANALYSIS';
+    const provStr = provObj?.data_provenance || (typeof raw.provenance === 'string' ? raw.provenance : 'MODEL_ANALYSIS');
     const provenance: Provenance =
       provStr === 'MODEL_FORECAST' || provStr === 'FORECAST'
         ? 'FORECAST'
@@ -137,29 +211,30 @@ export const api = {
       category_color: raw.category_color || getCategoryColor(aqiUs),
       dominant_pollutant: dominantPollutant,
       pollutants,
-      health_advice: raw.health_advice || getHealthAdvice(category, aqiUs),
+      health_advice: raw.health_advice || getHealthAdvice(aqiUs),
       provenance,
       timestamp:
         raw.timestamp ||
-        raw.provenance?.model_valid_local ||
-        raw.provenance?.model_valid_utc ||
+        provObj?.model_valid_local ||
+        provObj?.model_valid_utc ||
         new Date().toISOString(),
       location: raw.location,
       us_epa_model_proxy: raw.us_epa_model_proxy,
       cpcb_model_proxy: raw.cpcb_model_proxy,
-      source_provider: raw.provenance?.source_provider || 'Open-Meteo Air Quality API',
-      native_model: raw.provenance?.native_atmospheric_model || 'ECMWF CAMS Global (IFS-AER)',
-      native_resolution: raw.provenance?.native_spatial_resolution || '0.4° (~45 km)',
-      model_valid_utc: raw.provenance?.model_valid_utc,
-      model_valid_local: raw.provenance?.model_valid_local,
+      source_provider: provObj?.source_provider || 'Open-Meteo Air Quality API',
+      native_model: provObj?.native_atmospheric_model || 'ECMWF CAMS Global (IFS-AER)',
+      native_resolution: provObj?.native_spatial_resolution || '0.4° (~45 km)',
+      model_valid_utc: provObj?.model_valid_utc,
+      model_valid_local: provObj?.model_valid_local,
     };
   },
 
   async getForecast(lat: number, lon: number): Promise<ForecastData> {
     const res = await fetch(`${API_BASE}/aqi/forecast?lat=${lat}&lon=${lon}`);
-    const raw = await handleResponse<any>(res);
+    const raw = await handleResponse<RawForecastResponse>(res);
+    const provObj = typeof raw.provenance === 'object' ? raw.provenance : undefined;
 
-    const hourly = (raw.forecast_series || raw.hourly || []).map((item: any) => ({
+    const hourly: HourlyForecast[] = (raw.forecast_series || raw.hourly || []).map((item) => ({
       time: item.time_local || item.time_utc || item.time || '',
       aqi_us: item.us_proxy_index ?? item.cpcb_proxy_index ?? item.aqi_us ?? 0,
       pm2_5: item.pm2_5 ?? 0,
@@ -167,7 +242,7 @@ export const api = {
       category: item.category || 'Moderate',
     }));
 
-    const provStr = raw.provenance?.data_provenance || raw.provenance || 'FORECAST';
+    const provStr = provObj?.data_provenance || (typeof raw.provenance === 'string' ? raw.provenance : 'FORECAST');
     const provenance: Provenance =
       provStr === 'MODEL_FORECAST' || provStr === 'FORECAST'
         ? 'FORECAST'
@@ -195,7 +270,7 @@ export const api = {
     const res = await fetch(
       `${API_BASE}/indoor/screening?lat=${lat}&lon=${lon}&room_area_sqm=${roomAreaSqm}&ceiling_height_m=2.6&purifier_cadr_m3h=${cadr}`
     );
-    const raw = await handleResponse<any>(res);
+    const raw = await handleResponse<RawIndoorScreeningResponse>(res);
 
     const outdoorPm25 = raw?.outdoor_ambient_pm2_5;
     const indoorPm25 = hasHepa

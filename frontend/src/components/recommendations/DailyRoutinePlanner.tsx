@@ -10,7 +10,6 @@ import {
   Clock,
   CheckCircle2,
   AlertTriangle,
-  Flame,
 } from 'lucide-react';
 
 interface Props {
@@ -60,7 +59,8 @@ export const DailyRoutinePlanner: React.FC<Props> = ({
             {routine && <ProvenanceBadge provenance={routine.provenance || 'ESTIMATED'} />}
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Synchronizes your daily schedule against hourly atmospheric particulate curves to minimize lung intake.
+            Synchronizes your daily schedule against hourly atmospheric particulate curves for your{' '}
+            <span className="text-emerald-300 font-semibold">{sensitivity}</span> profile to minimize lung intake.
           </p>
         </div>
 
@@ -110,7 +110,7 @@ export const DailyRoutinePlanner: React.FC<Props> = ({
             value={newActivity}
             onChange={(e) => setNewActivity(e.target.value)}
             placeholder="Add outdoor activity (e.g. Football Practice 5 PM, Park Run)..."
-            className="flex-1 bg-midnight-950/70 border border-white/[0.08] rounded-xl px-4 py-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-400/50 focus:ring-1 focus:ring-emerald-400/40 shadow-inner"
+            className="flex-1 bg-midnight-950/70 border border-white/[0.08] rounded-xl px-4 py-2.5 text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:border-emerald-400/50 focus:ring-1 focus:ring-emerald-400/40 shadow-inner"
           />
           <button
             type="submit"

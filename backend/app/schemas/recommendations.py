@@ -1,6 +1,6 @@
 """Pydantic schemas for personalized AI recommendations."""
 
-from typing import List, Optional
+from typing import List
 from pydantic import BaseModel, Field
 from app.schemas.aqi import ProvenanceEnum
 

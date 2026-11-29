@@ -69,12 +69,14 @@ def isolated_db_and_caches(tmp_path):
 
     db_session.init_db()
     reset_runtime_caches()
+    SlidingWindowRateLimiter.reset_all()
     orig_client = open_meteo_service._client
 
     yield
 
     open_meteo_service._client = orig_client
     reset_runtime_caches()
+    SlidingWindowRateLimiter.reset_all()
     db_session.engine = orig_engine
     db_session.SessionLocal = orig_session_local
     db_session.async_engine = orig_async_engine
