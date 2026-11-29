@@ -10,7 +10,7 @@ router = APIRouter()
 
 
 @router.post("/chat", response_model=ChatResponse, tags=["AI Assistant"])
-async def chat_with_copilot(payload: ChatRequest):
+async def chat_with_copilot(payload: ChatRequest) -> ChatResponse:
     """Interact with AirGuard Copilot. Injects grounded atmospheric metrics to eliminate hallucinations."""
     lat = payload.latitude if payload.latitude is not None else 28.6139
     lon = payload.longitude if payload.longitude is not None else 77.2090

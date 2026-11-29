@@ -8,10 +8,11 @@ Implements:
 
 import time
 from collections import defaultdict, deque
-from typing import Dict
+from typing import Awaitable, Callable, Dict
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
+from starlette.types import ASGIApp
 
 
 class SlidingWindowRateLimiter(BaseHTTPMiddleware):
@@ -19,10 +20,10 @@ class SlidingWindowRateLimiter(BaseHTTPMiddleware):
 
     def __init__(
         self,
-        app,
+        app: ASGIApp,
         max_requests: int = 60,
         window_seconds: int = 60,
-    ):
+    ) -> None:
         super().__init__(app)
         self.max_requests = max_requests
         self.window_seconds = window_seconds
@@ -36,7 +37,11 @@ class SlidingWindowRateLimiter(BaseHTTPMiddleware):
         for instance in cls._instances:
             instance._ip_history.clear()
 
-    async def dispatch(self, request: Request, call_next) -> Response:
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
         # Exclude documentation and health check endpoints from rate limiting
         path = request.url.path
         if path == "/health" or any(

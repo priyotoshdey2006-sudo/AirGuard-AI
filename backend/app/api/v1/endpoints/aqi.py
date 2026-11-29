@@ -20,7 +20,7 @@ async def get_current_air_quality(
     lat: float = Query(28.6139, ge=-90.0, le=90.0, description="Latitude between -90 and 90"),
     lon: float = Query(77.2090, ge=-180.0, le=180.0, description="Longitude between -180 and 180"),
     db: AsyncSession = Depends(get_async_db),
-):
+) -> CurrentAQIResponse:
     """Retrieve real-time atmospheric model analysis with CPCB & US EPA proxies, WHO benchmark comparison, and provenance."""
     result = await open_meteo_service.get_current_aqi(lat=lat, lon=lon, db=db)
     if not result.provenance.is_stale:
@@ -36,7 +36,7 @@ async def get_air_quality_forecast(
     lat: float = Query(28.6139, ge=-90.0, le=90.0, description="Latitude between -90 and 90"),
     lon: float = Query(77.2090, ge=-180.0, le=180.0, description="Longitude between -180 and 180"),
     db: AsyncSession = Depends(get_async_db),
-):
+) -> ForecastAQIResponse:
     """Retrieve 24-hour diurnal forward model atmospheric projection."""
     return await open_meteo_service.get_forecast(lat=lat, lon=lon, db=db)
 
@@ -61,7 +61,7 @@ async def get_nearby_air_quality(
         description="Whether to include future model forecast records beyond target_time (default False strictly queries current valid conditions)",
     ),
     db: AsyncSession = Depends(get_async_db),
-):
+) -> NearbyAQIResponse:
     """Query nearby atmospheric model grid points using PostGIS distance queries.
 
     Scientific Constraint:

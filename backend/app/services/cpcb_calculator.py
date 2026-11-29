@@ -12,6 +12,7 @@ Reference:
 """
 
 from typing import Any, Dict, Optional, Tuple
+from app.services.aqi_interpolation import interpolate_aqi_sub_index
 
 
 # Sub-index categories and ranges (I_LO, I_HI)
@@ -107,24 +108,9 @@ def calculate_cpcb_sub_index(pollutant: str, concentration: float) -> Optional[i
 
     Formula: Ip = [(I_HI - I_LO) / (B_HI - B_LO)] * (Cp - B_LO) + I_LO
     """
-    if pollutant not in CPCB_BREAKPOINTS or concentration is None or concentration < 0:
+    if pollutant not in CPCB_BREAKPOINTS:
         return None
-
-    bands = CPCB_BREAKPOINTS[pollutant]
-    for idx, (b_lo, b_hi) in enumerate(bands):
-        # Continuous interval: First band is [b_lo, b_hi]; subsequent bands are (b_lo, b_hi]
-        is_in_range = (b_lo <= concentration <= b_hi) if idx == 0 else (b_lo < concentration <= b_hi)
-        is_above_max = (idx == len(bands) - 1 and concentration > b_hi)
-
-        if is_in_range or is_above_max:
-            i_lo, i_hi, _ = AQI_BANDS[idx]
-            if is_above_max:
-                return 500  # Cap at max severe index per CPCB guidelines
-
-            sub_index = ((i_hi - i_lo) / (b_hi - b_lo)) * (concentration - b_lo) + i_lo
-            return int(round(sub_index))
-
-    return None
+    return interpolate_aqi_sub_index(concentration, CPCB_BREAKPOINTS[pollutant], AQI_BANDS)
 
 
 def get_cpcb_category(aqi_value: int) -> str:

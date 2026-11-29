@@ -36,7 +36,7 @@ export const ForecastView: React.FC<Props> = ({ forecast, loading }) => {
     return (
       <div className="liquid-glass-card p-8 rounded-3xl text-center max-w-md mx-auto my-12 border border-white/[0.08]">
         <Clock className="w-12 h-12 text-slate-400 mx-auto mb-3" aria-hidden="true" />
-        <h3 className="text-base font-bold text-white">No Forecast Telemetry Available</h3>
+        <h1 className="text-base font-bold text-white">No Forecast Telemetry Available</h1>
         <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
           Select a geographic coordinate or target city to load 24-hour diurnal atmospheric curves.
         </p>

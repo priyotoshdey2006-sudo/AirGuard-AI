@@ -28,7 +28,7 @@ export const AQIDashboard: React.FC<Props> = ({ data, loading, onRefresh }) => {
     return (
       <div role="alert" className="liquid-glass-card p-8 rounded-3xl text-center max-w-md mx-auto my-12 border border-white/[0.08]">
         <AlertCircle className="w-12 h-12 text-amber-400 mx-auto mb-3 drop-shadow-[0_0_12px_rgba(245,158,11,0.3)]" aria-hidden="true" />
-        <h3 className="text-base font-bold text-white">Atmospheric Data Unavailable</h3>
+        <h1 className="text-base font-bold text-white">Atmospheric Data Unavailable</h1>
         <p className="text-xs text-slate-400 mt-1.5 mb-5 leading-relaxed">
           Unable to establish connection with Open-Meteo atmospheric model service.
         </p>

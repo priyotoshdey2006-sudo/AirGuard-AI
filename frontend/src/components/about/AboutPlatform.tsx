@@ -35,7 +35,7 @@ export const AboutPlatform: React.FC = () => {
           <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/25 flex items-center justify-center text-cyan-400 shadow-glass-sm">
             <Shield className="w-5 h-5" />
           </div>
-          <h3 className="text-base font-bold text-white">Zero-Fabrication Policy</h3>
+          <h2 className="text-base font-bold text-white">Zero-Fabrication Policy</h2>
           <p className="text-xs text-slate-300/80 leading-relaxed">
             Every reading, forecast curve, and pollutant value originates strictly from verified atmospheric
             models or live public telemetry. AirGuard never generates synthetic AQI or hallucinates safe windows.
@@ -46,7 +46,7 @@ export const AboutPlatform: React.FC = () => {
           <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shadow-glass-sm">
             <Compass className="w-5 h-5" />
           </div>
-          <h3 className="text-base font-bold text-white">Scientific Physical Modeling</h3>
+          <h2 className="text-base font-bold text-white">Scientific Physical Modeling</h2>
           <p className="text-xs text-slate-300/80 leading-relaxed">
             Indoor predictions utilize an engineering single-zone mass-balance box model factoring envelope
             infiltration rates, natural deposition, and Clean Air Delivery Rate (CADR) equivalent air changes.
@@ -57,7 +57,7 @@ export const AboutPlatform: React.FC = () => {
           <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-400 shadow-glass-sm">
             <Lock className="w-5 h-5" />
           </div>
-          <h3 className="text-base font-bold text-white">Health-First Privacy</h3>
+          <h2 className="text-base font-bold text-white">Health-First Privacy</h2>
           <p className="text-xs text-slate-300/80 leading-relaxed">
             Personal health vulnerability profiles (Asthmatic, Elderly, Cardiovascular) are processed locally
             with strict sanitization and privacy-filtered logging to guarantee personal confidentiality.
@@ -72,7 +72,7 @@ export const AboutPlatform: React.FC = () => {
             <Database className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-white">Atmospheric Data Provenance & Methodology</h3>
+            <h2 className="text-lg font-bold text-white">Atmospheric Data Provenance & Methodology</h2>
             <p className="text-xs text-slate-400">
               Clear accountability of external data feeds, calculation breakpoints, and limitations
             </p>
@@ -147,7 +147,7 @@ export const AboutPlatform: React.FC = () => {
             <Cpu className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-white">Full-Stack Technology Architecture</h3>
+            <h2 className="text-lg font-bold text-white">Full-Stack Technology Architecture</h2>
             <p className="text-xs text-slate-400">Engineered for production resilience, low latency, and testability</p>
           </div>
         </div>
@@ -155,7 +155,7 @@ export const AboutPlatform: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="liquid-glass-control liquid-glass-hover rounded-xl p-4.5 border border-white/10 transition-all">
             <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">Backend Core</span>
-            <h4 className="text-sm font-bold text-white mt-1">FastAPI & Python</h4>
+            <h3 className="text-sm font-bold text-white mt-1">FastAPI & Python</h3>
             <p className="text-xs text-slate-300/80 mt-2 leading-relaxed">
               Asynchronous ASGI framework, Pydantic v2 data validation, and sliding-window rate limiting.
             </p>
@@ -163,7 +163,7 @@ export const AboutPlatform: React.FC = () => {
 
           <div className="liquid-glass-control liquid-glass-hover rounded-xl p-4.5 border border-white/10 transition-all">
             <span className="text-xs font-semibold text-cyan-400 uppercase tracking-wider">Spatial Data</span>
-            <h4 className="text-sm font-bold text-white mt-1">PostGIS & PostgreSQL</h4>
+            <h3 className="text-sm font-bold text-white mt-1">PostGIS & PostgreSQL</h3>
             <p className="text-xs text-slate-300/80 mt-2 leading-relaxed">
               Geodesic spatial indexing with GiST, ST_DWithin radius filtering, and Alembic migrations.
             </p>
@@ -171,7 +171,7 @@ export const AboutPlatform: React.FC = () => {
 
           <div className="liquid-glass-control liquid-glass-hover rounded-xl p-4.5 border border-white/10 transition-all">
             <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">Frontend Engine</span>
-            <h4 className="text-sm font-bold text-white mt-1">React 18 & Vite</h4>
+            <h3 className="text-sm font-bold text-white mt-1">React 18 & Vite</h3>
             <p className="text-xs text-slate-300/80 mt-2 leading-relaxed">
               TypeScript strict typing, Apple Liquid Glass design system, and responsive layout.
             </p>
@@ -179,7 +179,7 @@ export const AboutPlatform: React.FC = () => {
 
           <div className="liquid-glass-control liquid-glass-hover rounded-xl p-4.5 border border-white/10 transition-all">
             <span className="text-xs font-semibold text-cyan-400 uppercase tracking-wider">Visualizations</span>
-            <h4 className="text-sm font-bold text-white mt-1">Leaflet & Recharts</h4>
+            <h3 className="text-sm font-bold text-white mt-1">Leaflet & Recharts</h3>
             <p className="text-xs text-slate-300/80 mt-2 leading-relaxed">
               Interactive GIS hazard mapping with custom tile layers, diurnal trend curves, and carbon bar charts.
             </p>

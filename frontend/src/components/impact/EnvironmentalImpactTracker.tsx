@@ -103,9 +103,9 @@ export const EnvironmentalImpactTracker: React.FC = () => {
               <span className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shadow-glass-sm">
                 <Leaf className="w-5 h-5" />
               </span>
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
                 Personal Environmental Impact Tracker
-              </h2>
+              </h1>
             </div>
             <p className="text-sm text-slate-300/90 mt-2 max-w-2xl leading-relaxed">
               Quantify your tangible contributions to urban clean air. Calculate cumulative avoided
@@ -189,10 +189,10 @@ export const EnvironmentalImpactTracker: React.FC = () => {
         {/* Controls Column */}
         <div className="lg:col-span-5 liquid-glass-card rounded-2xl p-6 space-y-6 shadow-glass-md">
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
-            <h3 className="font-semibold text-white text-base flex items-center gap-2">
+            <h2 className="font-semibold text-white text-base flex items-center gap-2">
               <Calendar className="w-4 h-4 text-cyan-400" />
               <span>Simulate Your Lifestyle Impact</span>
-            </h3>
+            </h2>
             <span className="text-[11px] text-cyan-400 font-mono font-medium px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/20">
               Live Recalculation
             </span>
@@ -330,9 +330,9 @@ export const EnvironmentalImpactTracker: React.FC = () => {
           <div className="liquid-glass-card rounded-2xl p-6 shadow-glass-md">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h4 className="font-semibold text-white text-sm">
+                <h2 className="font-semibold text-white text-sm">
                   Round-Trip Carbon Footprint by Mode ({commuteDistanceKm * 2} km)
-                </h4>
+                </h2>
                 <p className="text-xs text-slate-400">Emissions generated per round-trip commute (kg CO₂)</p>
               </div>
               <Train className="w-4 h-4 text-emerald-400" />
@@ -369,9 +369,9 @@ export const EnvironmentalImpactTracker: React.FC = () => {
           <div className="liquid-glass-card rounded-2xl p-6 shadow-glass-md">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h4 className="font-semibold text-white text-sm">
+                <h2 className="font-semibold text-white text-sm">
                   4-Week Cumulative Savings Projection
-                </h4>
+                </h2>
                 <p className="text-xs text-slate-400">Cumulative CO₂ avoided (kg) and PM2.5 prevented from inhalation (mg)</p>
               </div>
               <Activity className="w-4 h-4 text-cyan-400" />
@@ -420,10 +420,10 @@ export const EnvironmentalImpactTracker: React.FC = () => {
 
       {/* Citizen Action & Community Milestones */}
       <div className="liquid-glass-card rounded-2xl p-6 shadow-glass-md">
-        <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+        <h2 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
           <Award className="w-5 h-5 text-amber-400" />
           <span>Earned Citizen Stewardship Milestones</span>
-        </h3>
+        </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="liquid-glass-control liquid-glass-hover rounded-xl p-4.5 flex items-start gap-3.5 border border-white/10">
@@ -431,7 +431,7 @@ export const EnvironmentalImpactTracker: React.FC = () => {
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h5 className="font-semibold text-sm text-cyan-300">Clean Air Guardian</h5>
+              <h3 className="font-semibold text-sm text-cyan-300">Clean Air Guardian</h3>
               <p className="text-xs text-slate-300/80 mt-1 leading-relaxed">
                 Maintained &gt;80% N95 compliance and indoor HEPA filtration during severe winter smog episodes.
               </p>
@@ -443,7 +443,7 @@ export const EnvironmentalImpactTracker: React.FC = () => {
               <Train className="w-5 h-5" />
             </div>
             <div>
-              <h5 className="font-semibold text-sm text-emerald-300">Eco-Commute Champion</h5>
+              <h3 className="font-semibold text-sm text-emerald-300">Eco-Commute Champion</h3>
               <p className="text-xs text-slate-300/80 mt-1 leading-relaxed">
                 Reduced urban vehicular emissions by choosing electrified metro transit over single-occupancy ICE cars.
               </p>
@@ -455,7 +455,7 @@ export const EnvironmentalImpactTracker: React.FC = () => {
               <Trees className="w-5 h-5" />
             </div>
             <div>
-              <h5 className="font-semibold text-sm text-amber-300">Forest Shield Tier 1</h5>
+              <h3 className="font-semibold text-sm text-amber-300">Forest Shield Tier 1</h3>
               <p className="text-xs text-slate-300/80 mt-1 leading-relaxed">
                 Offset equivalent carbon sequestration of over 10 mature urban trees this calendar quarter.
               </p>

@@ -1,12 +1,15 @@
 """FastAPI Main Application Entrypoint for AirGuard AI."""
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from typing import Any, Dict
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.v1.router import api_router
 from app.core.config import settings
@@ -17,7 +20,7 @@ from app.db.session import init_db
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application startup and shutdown lifecycle."""
     if settings.ENVIRONMENT.lower() != "production":
         logger.info("Initializing AirGuard AI Database tables (local dev mode)...")
@@ -41,7 +44,9 @@ app = FastAPI(
 
 # Exception Handler for Upstream Failures (HTTP 503)
 @app.exception_handler(UpstreamServiceUnavailableException)
-async def upstream_service_unavailable_handler(request: Request, exc: UpstreamServiceUnavailableException):
+async def upstream_service_unavailable_handler(
+    request: Request, exc: UpstreamServiceUnavailableException
+) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,
         content={
@@ -54,7 +59,7 @@ async def upstream_service_unavailable_handler(request: Request, exc: UpstreamSe
 
 # Generic AirGuard custom exception handler
 @app.exception_handler(AirGuardException)
-async def airguard_exception_handler(request: Request, exc: AirGuardException):
+async def airguard_exception_handler(request: Request, exc: AirGuardException) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,
         content={
@@ -66,7 +71,7 @@ async def airguard_exception_handler(request: Request, exc: AirGuardException):
 
 # Exception handler for Pydantic input validation (HTTP 422)
 @app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exc: RequestValidationError):
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     return JSONResponse(
         status_code=422,
         content={
@@ -87,17 +92,17 @@ class SecurityHeadersMiddleware:
         (b"x-permitted-cross-domain-policies", b"none"),
     ]
 
-    def __init__(self, app):
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
         path = scope.get("path", "")
 
-        async def send_with_security_headers(message):
+        async def send_with_security_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 existing_names = {name.lower() for name, _ in headers}
@@ -150,7 +155,7 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 
 
 @app.get("/", tags=["System"])
-async def root():
+async def root() -> Dict[str, str]:
     return {
         "project": settings.PROJECT_NAME,
         "status": "operational",
@@ -160,7 +165,7 @@ async def root():
 
 
 @app.get("/health", tags=["System"])
-async def root_health():
+async def root_health() -> Dict[str, str]:
     """Root liveness probe returning system status."""
     return {
         "status": "healthy",

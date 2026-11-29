@@ -1,6 +1,6 @@
 """Community crowdsourced pollution hazard reporting endpoints."""
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user_optional, get_db
@@ -24,7 +24,7 @@ def list_community_reports(
     category: Optional[str] = Query(None),
     limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
-):
+) -> CommunityReportList:
     """Retrieve community-reported environmental hazards with optional spatial radius filter."""
     query = db.query(CommunityReport).order_by(CommunityReport.created_at.desc())
     if category and category.upper() != "ALL":
@@ -66,7 +66,7 @@ def submit_community_report(
     payload: CommunityReportCreate,
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
-):
+) -> CommunityReportResponse:
     """Submit a geo-tagged pollution report (stubble burning, industrial smoke, road dust)."""
     # Privacy protection: Round latitude and longitude to 3 decimals (~110m)
     rounded_lat = round(payload.latitude, 3)
@@ -114,7 +114,7 @@ def submit_community_report(
 def upvote_community_report(
     report_id: str,
     db: Session = Depends(get_db),
-):
+) -> Dict[str, Any]:
     """Upvote a hazard report to confirm its verification status."""
     report = db.query(CommunityReport).filter(CommunityReport.id == report_id).first()
     if not report:

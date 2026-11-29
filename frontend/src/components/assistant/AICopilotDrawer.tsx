@@ -101,12 +101,12 @@ export const AICopilotDrawer: React.FC<Props> = ({
             <Sparkles className="w-4.5 h-4.5" aria-hidden="true" />
           </div>
           <div>
-            <h3 id="copilot-drawer-title" className="text-sm font-bold text-white flex items-center gap-2">
+            <h2 id="copilot-drawer-title" className="text-sm font-bold text-white flex items-center gap-2">
               <span>AirGuard Copilot</span>
               <span className="text-[10px] px-2 py-0.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 rounded-full font-mono tracking-wider font-semibold">
                 GROUNDED AI
               </span>
-            </h3>
+            </h2>
             <p className="text-[11px] text-slate-300/80 mt-0.5">
               Live AQI:{' '}
               {currentAQI != null ? (

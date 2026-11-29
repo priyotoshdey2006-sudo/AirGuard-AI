@@ -10,7 +10,7 @@ router = APIRouter()
 
 
 @router.post("/screening", response_model=IndoorScreeningResponse, tags=["Indoor Air Quality"])
-async def run_indoor_screening(payload: IndoorScreeningRequest):
+async def run_indoor_screening(payload: IndoorScreeningRequest) -> IndoorScreeningResponse:
     """Calculate indoor PM2.5 scenario-based heuristic screening estimates, dynamic tau, and ACH."""
     # Fetch live outdoor PM2.5 from Open-Meteo model analysis
     aqi_data = await open_meteo_service.get_current_aqi(lat=payload.latitude, lon=payload.longitude)
@@ -40,7 +40,7 @@ async def get_indoor_screening_query(
     room_area_sqm: float = Query(25.0, ge=1.0, le=1000.0),
     ceiling_height_m: float = Query(2.6, ge=1.5, le=10.0),
     purifier_cadr_m3h: float = Query(250.0, ge=0.0, le=5000.0),
-):
+) -> IndoorScreeningResponse:
     """Convenience GET endpoint for running scenario-based IAQ mass-balance screening."""
     payload = IndoorScreeningRequest(
         latitude=lat,

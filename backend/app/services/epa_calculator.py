@@ -12,6 +12,7 @@ Reference:
 """
 
 from typing import Any, Dict, Optional, Tuple
+from app.services.aqi_interpolation import interpolate_aqi_sub_index
 
 
 EPA_AQI_BANDS = [
@@ -91,24 +92,9 @@ EPA_REGULATORY_DISCLAIMER = (
 
 def calculate_epa_sub_index(pollutant: str, concentration: float) -> Optional[int]:
     """Calculate the US EPA sub-index for a specific pollutant concentration using continuous intervals."""
-    if pollutant not in EPA_BREAKPOINTS or concentration is None or concentration < 0:
+    if pollutant not in EPA_BREAKPOINTS:
         return None
-
-    bands = EPA_BREAKPOINTS[pollutant]
-    for idx, (b_lo, b_hi) in enumerate(bands):
-        # Continuous interval: First band is [b_lo, b_hi]; subsequent bands are (b_lo, b_hi]
-        is_in_range = (b_lo <= concentration <= b_hi) if idx == 0 else (b_lo < concentration <= b_hi)
-        is_above_max = (idx == len(bands) - 1 and concentration > b_hi)
-
-        if is_in_range or is_above_max:
-            i_lo, i_hi, _ = EPA_AQI_BANDS[idx]
-            if is_above_max:
-                return 500
-
-            sub = ((i_hi - i_lo) / (b_hi - b_lo)) * (concentration - b_lo) + i_lo
-            return int(round(sub))
-
-    return None
+    return interpolate_aqi_sub_index(concentration, EPA_BREAKPOINTS[pollutant], EPA_AQI_BANDS)
 
 
 def calculate_epa_model_proxy(

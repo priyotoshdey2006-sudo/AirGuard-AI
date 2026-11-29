@@ -21,7 +21,7 @@ router = APIRouter()
 
 
 @router.post("/compare-routes", response_model=RouteCompareResponse, tags=["Sustainable Transport"])
-async def compare_transport_modes(payload: RouteCompareRequest):
+async def compare_transport_modes(payload: RouteCompareRequest) -> RouteCompareResponse:
     """Compare travel duration, CO2 footprint, and inhaled pollutant exposure across transport modes."""
     try:
         aqi_data = await open_meteo_service.get_current_aqi(payload.origin_lat, payload.origin_lon)
@@ -52,7 +52,7 @@ def log_travel_commute(
     payload: TravelLogCreate,
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
-):
+) -> TravelLog:
     """Save completed green commute and record net CO2 emissions saved."""
     new_log = TravelLog(
         user_id=current_user.id if current_user else None,
@@ -75,7 +75,7 @@ def log_travel_commute(
 def get_travel_logs(
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
-):
+) -> List[TravelLog]:
     """List recorded travel logs and environmental savings."""
     query = db.query(TravelLog)
     if current_user:

@@ -20,7 +20,7 @@ router = APIRouter()
 
 
 @router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
-def register_user(payload: UserRegister, db: Session = Depends(get_db)):
+def register_user(payload: UserRegister, db: Session = Depends(get_db)) -> Token:
     """Register new citizen account and initialize health sensitivity profile."""
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing:
@@ -56,7 +56,7 @@ def register_user(payload: UserRegister, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-def login_user(payload: UserLogin, db: Session = Depends(get_db)):
+def login_user(payload: UserLogin, db: Session = Depends(get_db)) -> Token:
     """Authenticate citizen credentials and issue Bearer JWT."""
     user = db.query(User).filter(User.email == payload.email).first()
     if not user or not verify_password(payload.password, user.password_hash):
@@ -80,7 +80,7 @@ def login_user(payload: UserLogin, db: Session = Depends(get_db)):
 def get_my_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-):
+) -> UserResponse:
     """Retrieve authenticated user data and health preferences."""
     user = db.query(User).filter(User.id == current_user.id).first()
     if not user:
@@ -113,7 +113,7 @@ def update_profile(
     payload: UserProfileUpdate,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-):
+) -> UserProfileResponse:
     """Update respiratory sensitivity, coordinate anchors, and alert thresholds."""
     profile = db.query(UserProfile).filter(UserProfile.user_id == current_user.id).first()
     if not profile:

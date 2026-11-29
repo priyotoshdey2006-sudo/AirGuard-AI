@@ -254,3 +254,69 @@ async def test_spatial_radius_filtering_logic():
         assert len(nearby_250) == 2
 
     await test_async_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_postgresql_spatial_query_sql_compilation():
+    """Verify PostgreSQL/PostGIS SQL compilation without requiring a live Postgres server."""
+    from types import SimpleNamespace
+    from sqlalchemy.dialects import postgresql
+
+    pg_dialect = postgresql.dialect()
+    compiled_statements: list[str] = []
+
+    class _EmptyResult:
+        def all(self):
+            return []
+
+    class _CaptureSession:
+        bind = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+
+        async def execute(self, stmt):
+            compiled_statements.append(str(stmt.compile(dialect=pg_dialect)))
+            return _EmptyResult()
+
+    session = _CaptureSession()
+    eval_time = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+
+    # 1. include_forecast=False must enforce model_valid_utc <= eval_time
+    await aqi_persistence_service.query_nearby_grids(
+        session=session,
+        latitude=28.6139,
+        longitude=77.2090,
+        radius_km=50.0,
+        limit=10,
+        target_time_utc=eval_time,
+        include_forecast=False,
+    )
+    # 2. include_forecast=True must omit model_valid_utc <= filter
+    await aqi_persistence_service.query_nearby_grids(
+        session=session,
+        latitude=28.6139,
+        longitude=77.2090,
+        radius_km=50.0,
+        limit=10,
+        target_time_utc=eval_time,
+        include_forecast=True,
+    )
+
+    assert len(compiled_statements) == 2
+    current_sql, forecast_sql = compiled_statements
+
+    for sql in (current_sql, forecast_sql):
+        assert "ST_DWithin" in sql
+        assert "ST_Distance" in sql
+        assert "geography" in sql.lower()
+        assert "row_number() OVER (PARTITION BY aqi_records.grid_latitude, aqi_records.grid_longitude ORDER BY aqi_records.model_valid_utc DESC)" in sql
+
+    assert "aqi_records.model_valid_utc <=" in current_sql
+    assert "aqi_records.model_valid_utc <=" not in forecast_sql
+
+    # Also verify PointGeometry dialect dispatch selects Geometry on PostgreSQL vs String on SQLite
+    from sqlalchemy.dialects import sqlite
+
+    geom_type = PointGeometry()
+    pg_impl = geom_type.load_dialect_impl(pg_dialect)
+    sqlite_impl = geom_type.load_dialect_impl(sqlite.dialect())
+    assert pg_impl.__class__.__name__.lower() == "geometry"
+    assert sqlite_impl.__class__.__name__.lower() == "string"

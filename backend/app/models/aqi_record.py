@@ -36,7 +36,7 @@ class PointGeometry(TypeDecorator):
     def __init__(self, srid: int = 4326, spatial_index: bool = True, **kwargs):
         super().__init__(geometry_type="POINT", srid=srid, spatial_index=spatial_index, **kwargs)
 
-    def load_dialect_impl(self, dialect):
+    def load_dialect_impl(self, dialect: Any) -> Any:
         if dialect is None:
             return self.impl
         if dialect.name == "sqlite":
