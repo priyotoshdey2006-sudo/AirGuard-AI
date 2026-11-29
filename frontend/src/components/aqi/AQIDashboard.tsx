@@ -12,7 +12,7 @@ interface Props {
 export const AQIDashboard: React.FC<Props> = ({ data, loading, onRefresh }) => {
   if (loading && !data) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[420px] text-slate-400 gap-4">
+      <div className="flex flex-col items-center justify-center min-h-[420px] text-slate-400 gap-4" role="status" aria-live="polite">
         <div className="relative w-12 h-12">
           <div className="absolute inset-0 rounded-full border-2 border-emerald-500/20" />
           <div className="absolute inset-0 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
@@ -26,13 +26,14 @@ export const AQIDashboard: React.FC<Props> = ({ data, loading, onRefresh }) => {
 
   if (!data) {
     return (
-      <div className="liquid-glass-card p-8 rounded-3xl text-center max-w-md mx-auto my-12 border border-white/[0.08]">
-        <AlertCircle className="w-12 h-12 text-amber-400 mx-auto mb-3 drop-shadow-[0_0_12px_rgba(245,158,11,0.3)]" />
+      <div role="alert" className="liquid-glass-card p-8 rounded-3xl text-center max-w-md mx-auto my-12 border border-white/[0.08]">
+        <AlertCircle className="w-12 h-12 text-amber-400 mx-auto mb-3 drop-shadow-[0_0_12px_rgba(245,158,11,0.3)]" aria-hidden="true" />
         <h3 className="text-base font-bold text-white">Atmospheric Data Unavailable</h3>
         <p className="text-xs text-slate-400 mt-1.5 mb-5 leading-relaxed">
           Unable to establish connection with Open-Meteo atmospheric model service.
         </p>
         <button
+          type="button"
           onClick={onRefresh}
           className="liquid-glass-control px-4 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:text-white"
         >
@@ -234,11 +235,12 @@ export const AQIDashboard: React.FC<Props> = ({ data, loading, onRefresh }) => {
         </div>
 
         <button
+          type="button"
           onClick={onRefresh}
           disabled={loading}
           className="liquid-glass-control self-start sm:self-auto flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white disabled:opacity-50"
         >
-          <Wind className={`w-3.5 h-3.5 text-emerald-400 ${loading ? 'animate-spin' : ''}`} />
+          <Wind className={`w-3.5 h-3.5 text-emerald-400 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           <span>Refresh Telemetry</span>
         </button>
       </div>
@@ -272,9 +274,13 @@ export const AQIDashboard: React.FC<Props> = ({ data, loading, onRefresh }) => {
 
           {/* Concentric Gauge Visualization */}
           <div className="my-6 flex flex-col items-center justify-center relative z-10">
-            <div className="relative w-48 h-48 flex items-center justify-center">
+            <div
+              className="relative w-48 h-48 flex items-center justify-center"
+              role="img"
+              aria-label={`US EPA Air Quality Index ${aqiValue != null ? aqiValue : 'unavailable'}, category ${categoryName}, dominant pollutant ${dominantPollutant}`}
+            >
               {/* Outer SVG Ring */}
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
                 {/* Track */}
                 <circle
                   cx="50"

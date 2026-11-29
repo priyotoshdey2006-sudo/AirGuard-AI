@@ -160,7 +160,10 @@ Execute the following verification checklist:
 2. **Database & PostGIS Readiness Probe**:
    ```bash
    curl https://<your-render-app>.onrender.com/api/v1/health
-   # Expected: {"status": "healthy", "database": {"connected": true, "postgis_installed": true, "postgis_version": "..."}}
+   # Expected: {"status": "online", "service": "AirGuard AI Engine", "database": "healthy", "postgis_enabled": true, ...}
+
+   curl https://<your-render-app>.onrender.com/api/v1/health/db
+   # Expected: {"status": "ready", "details": {"connected": true, "postgis_installed": true, "postgis_version": "..."}}
    ```
 
 3. **Frontend Application Access**:
@@ -179,4 +182,4 @@ Execute the following verification checklist:
 - **PostGIS Not Installed Error**:
   If the health check returns `"postgis_installed": false`, ensure you executed `CREATE EXTENSION postgis;` in your PostgreSQL instance before running Alembic migrations.
 - **CORS Blocked**:
-  If frontend requests fail with a browser CORS error, check that `BACKEND_CORS_ORIGINS` in Render matches the exact Vercel frontend URL, including the `https://` protocol and omitting trailing slashes.
+  If frontend requests fail with a browser CORS error, check that `BACKEND_CORS_ORIGINS` in Render matches the exact Vercel frontend URL, including the `https://` protocol and omitting trailing slashes. Note: When `"*"` is present in `BACKEND_CORS_ORIGINS`, the backend automatically disables `allow_credentials` (and logs a warning in production) to remain CORS-compliant.

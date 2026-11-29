@@ -20,7 +20,7 @@ interface Props {
 export const ForecastView: React.FC<Props> = ({ forecast, loading }) => {
   if (loading && !forecast) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[380px] text-slate-400 gap-4">
+      <div className="flex flex-col items-center justify-center min-h-[380px] text-slate-400 gap-4" role="status" aria-live="polite">
         <div className="relative w-12 h-12">
           <div className="absolute inset-0 rounded-full border-2 border-emerald-500/20" />
           <div className="absolute inset-0 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />

@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { RouteComparison } from '../../types';
-import { Navigation, Leaf, Wind, CheckCircle2, TreePine, ArrowRight, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Navigation, TreePine, ShieldCheck } from 'lucide-react';
 
 interface Props {
   comparison: RouteComparison | null;
   loading: boolean;
+  error?: string | null;
   onCompare: (origin: string, destination: string) => void;
 }
 
-export const EcoCommutePlanner: React.FC<Props> = ({ comparison, loading, onCompare }) => {
+export const EcoCommutePlanner: React.FC<Props> = ({ comparison, loading, error, onCompare }) => {
   const [origin, setOrigin] = useState('Central Connaught Place');
   const [destination, setDestination] = useState('Noida Cyber City');
 
@@ -42,22 +43,28 @@ export const EcoCommutePlanner: React.FC<Props> = ({ comparison, loading, onComp
       <div className="liquid-glass-card rounded-3xl p-6 sm:p-7">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1.5">Origin Point</label>
+            <label htmlFor="commute-origin" className="block text-xs font-medium text-slate-400 mb-1.5">
+              Origin Point
+            </label>
             <input
+              id="commute-origin"
               type="text"
               value={origin}
               onChange={(e) => setOrigin(e.target.value)}
-              className="w-full bg-midnight-950/70 border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-400/50 shadow-inner"
+              className="w-full bg-midnight-950/70 border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-400/50 focus:ring-1 focus:ring-emerald-400/40 shadow-inner"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1.5">Destination Point</label>
+            <label htmlFor="commute-destination" className="block text-xs font-medium text-slate-400 mb-1.5">
+              Destination Point
+            </label>
             <input
+              id="commute-destination"
               type="text"
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
-              className="w-full bg-midnight-950/70 border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-400/50 shadow-inner"
+              className="w-full bg-midnight-950/70 border border-white/[0.08] rounded-xl px-3.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-400/50 focus:ring-1 focus:ring-emerald-400/40 shadow-inner"
             />
           </div>
 
@@ -72,6 +79,39 @@ export const EcoCommutePlanner: React.FC<Props> = ({ comparison, loading, onComp
           </div>
         </form>
       </div>
+
+      {loading && !comparison && (
+        <div className="flex flex-col items-center justify-center min-h-[260px] text-slate-400 gap-4" role="status" aria-live="polite">
+          <div className="relative w-12 h-12">
+            <div className="absolute inset-0 rounded-full border-2 border-emerald-500/20" />
+            <div className="absolute inset-0 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
+          </div>
+          <p className="text-xs font-semibold tracking-wide uppercase text-slate-400 animate-pulse">
+            Evaluating Transit Respiratory Exposure...
+          </p>
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="liquid-glass-card p-6 sm:p-8 rounded-3xl text-center max-w-lg mx-auto border border-amber-500/30"
+        >
+          <AlertCircle className="w-10 h-10 text-amber-400 mx-auto mb-3" aria-hidden="true" />
+          <h2 className="text-base font-bold text-white">Eco-Commute Telemetry Unavailable</h2>
+          <p className="text-xs text-slate-400 mt-1.5 mb-5 leading-relaxed">
+            {error} Under AirGuard AI&apos;s Zero-Fabrication Policy, route exposure scores are not estimated with synthetic AQI values.
+          </p>
+          <button
+            type="button"
+            onClick={() => origin.trim() && destination.trim() && onCompare(origin.trim(), destination.trim())}
+            disabled={loading}
+            className="liquid-glass-control px-4 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:text-white disabled:opacity-50"
+          >
+            Retry Comparison
+          </button>
+        </div>
+      )}
 
       {comparison && (
         <div className="space-y-6">

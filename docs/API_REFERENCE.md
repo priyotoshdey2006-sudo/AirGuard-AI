@@ -72,8 +72,8 @@ Deep diagnostic probe detailing database dialect, driver, and PostGIS extension 
 Retrieves real-time atmospheric model analysis, calculating CPCB NAQI, US EPA AQI, and WHO benchmark ratios.
 
 - **Query Parameters:**
-  - `lat` (float, required, -90.0 to 90.0): Query latitude (e.g., `28.6139`)
-  - `lon` (float, required, -180.0 to 180.0): Query longitude (e.g., `77.2090`)
+  - `lat` (float, optional, default `28.6139`, -90.0 to 90.0): Query latitude
+  - `lon` (float, optional, default `77.2090`, -180.0 to 180.0): Query longitude
 
 - **Response (200 OK):**
 ```json
@@ -205,19 +205,27 @@ Single-compartment physical box model screening.
 ```json
 {
   "outdoor_ambient_pm2_5": 90.0,
-  "room_volume_m3": 65.0,
+  "room_parameters": {
+    "room_area_sqm": 25.0,
+    "ceiling_height_m": 2.6,
+    "room_volume_m3": 65.0,
+    "purifier_cadr_m3h": 250.0
+  },
   "scenario_based_heuristic_estimates": {
     "favorable_envelope_scenario_ug_m3": 2.43,
     "unfavorable_envelope_scenario_ug_m3": 15.96,
-    "indoor_data_type": "UNVERIFIED_ESTIMATE"
+    "indoor_data_type": "UNVERIFIED_ESTIMATE",
+    "disclaimer": "..."
   },
   "purifier_engineering_estimate": {
+    "room_volume_m3": 65.0,
     "cadr_m3h": 250.0,
     "equivalent_ach": 3.85,
-    "engineering_context": "Provides approx 3.85 Air Changes per Hour for room volume 65.0 m³. This engineering estimate does not constitute or imply official AHAM Verifide certification."
+    "engineering_context": "Calculated equivalent clean air changes per hour is 3.85 ACH..."
   }
 }
 ```
+- **Error (503 Service Unavailable):** Returned when upstream PM2.5 telemetry is unavailable (Zero-Fabrication Policy enforced).
 
 ---
 
@@ -269,16 +277,25 @@ Conversational AI Environmental Copilot grounded in retrieved environmental meas
   "message": "Should my asthmatic child go to soccer practice this afternoon?",
   "latitude": 28.6139,
   "longitude": 77.2090,
-  "sensitivity": "ASTHMATIC"
+  "sensitivity_level": "ASTHMATIC"
 }
 ```
 
 - **Response (200 OK):**
 ```json
 {
-  "reply": "Based on current ECMWF atmospheric analysis for your location (PM2.5: 90 µg/m³, Moderate CPCB proxy), outdoor athletic exertion poses respiratory risk for children with asthma...",
-  "model_provider": "Gemini-2.0-Flash",
-  "timestamp": "2026-11-24T16:30:00Z"
+  "reply": "Based on current ECMWF atmospheric analysis for your location...",
+  "session_id": "session-default",
+  "model_provider": "Google-Gemini-2.0-Flash",
+  "context_used": {
+    "location": "Asia/Kolkata",
+    "current_aqi": 169,
+    "category": "Unhealthy",
+    "dominant_pollutant": "pm2_5",
+    "sensitivity_profile": "ASTHMATIC",
+    "is_live_data_available": true
+  },
+  "suggested_followups": []
 }
 ```
 
@@ -336,6 +353,8 @@ Calculates modal carbon emissions and inhaled particulate intake scores.
   ]
 }
 ```
+
+- **Error (503 Service Unavailable):** Returned when upstream AQI telemetry is unavailable (Zero-Fabrication Policy enforced; no synthetic AQI fallback).
 
 ### `GET /api/v1/community/reports`
 Lists crowdsourced community hazards within given radius.

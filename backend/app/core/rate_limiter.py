@@ -30,12 +30,24 @@ class SlidingWindowRateLimiter(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         # Exclude documentation and health check endpoints from rate limiting
         path = request.url.path
-        if any(path.startswith(p) for p in ["/docs", "/redoc", "/api/v1/openapi.json", "/api/v1/health", "/favicon.ico"]):
+        if path == "/health" or any(
+            path.startswith(p) for p in ["/docs", "/redoc", "/api/v1/openapi.json", "/api/v1/health", "/favicon.ico"]
+        ):
             return await call_next(request)
 
         client_ip = request.client.host if request.client else "127.0.0.1"
         now = time.time()
         window_start = now - self.window_seconds
+
+        # Periodically evict stale IP entries to keep memory bounded
+        if len(self._ip_history) > 10000:
+            stale_ips = [
+                ip
+                for ip, timestamps in self._ip_history.items()
+                if not timestamps or timestamps[-1] < window_start
+            ]
+            for ip in stale_ips:
+                self._ip_history.pop(ip, None)
 
         history = self._ip_history[client_ip]
 

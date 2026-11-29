@@ -1,6 +1,7 @@
 """Indoor Air Quality (IAQ) mass-balance screening and CADR evaluation endpoints."""
 
 from fastapi import APIRouter, Query
+from app.core.exceptions import UpstreamServiceUnavailableException
 from app.schemas.indoor import IndoorScreeningRequest, IndoorScreeningResponse
 from app.services.indoor_estimator import calculate_indoor_screening
 from app.services.open_meteo import open_meteo_service
@@ -13,7 +14,15 @@ async def run_indoor_screening(payload: IndoorScreeningRequest):
     """Calculate indoor PM2.5 scenario-based heuristic screening estimates, dynamic tau, and ACH."""
     # Fetch live outdoor PM2.5 from Open-Meteo model analysis
     aqi_data = await open_meteo_service.get_current_aqi(lat=payload.latitude, lon=payload.longitude)
-    outdoor_pm25 = aqi_data.pollutants.pm2_5.concentration or 45.0
+    pm25_detail = aqi_data.pollutants.pm2_5 if aqi_data.pollutants else None
+    outdoor_pm25 = pm25_detail.concentration if pm25_detail is not None else None
+    if outdoor_pm25 is None:
+        raise UpstreamServiceUnavailableException(
+            detail=(
+                "Upstream outdoor PM2.5 concentration is unavailable for indoor screening. "
+                "No synthetic data generated."
+            )
+        )
 
     result = calculate_indoor_screening(
         outdoor_pm2_5=outdoor_pm25,

@@ -129,13 +129,25 @@ class ImpactCalculatorService:
         max_co2_saved = max([opt.co2_saved_kg for opt in options], default=0.0)
         trees_equiv = round(max_co2_saved / 21.77, 4)
 
+        available_modes = {opt.mode for opt in options}
+        cleanest_mode = (
+            "METRO"
+            if current_ambient_aqi > 150 or "BICYCLE" not in available_modes
+            else "BICYCLE"
+        )
+        lowest_carbon_mode = (
+            "BICYCLE"
+            if distance_km <= 10.0 and "BICYCLE" in available_modes
+            else "METRO"
+        )
+
         return RouteCompareResponse(
             distance_km=distance_km,
             origin_name=request.origin_name,
             dest_name=request.dest_name,
             options=options,
-            cleanest_mode="METRO" if current_ambient_aqi > 150 else "BICYCLE",
-            lowest_carbon_mode="BICYCLE" if distance_km <= 10.0 else "METRO",
+            cleanest_mode=cleanest_mode,
+            lowest_carbon_mode=lowest_carbon_mode,
             total_trees_equivalent=trees_equiv,
         )
 

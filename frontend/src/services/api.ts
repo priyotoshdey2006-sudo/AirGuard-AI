@@ -62,6 +62,26 @@ function getHealthAdvice(category: string, aqi: number | null | undefined): stri
   return 'Air quality is satisfactory and poses little or no health risk. Favorable conditions for outdoor recreation and natural home ventilation.';
 }
 
+function pm25ToUsAqi(pm25: number): number {
+  const c = Math.max(0, pm25);
+  const bands: Array<[number, number, number, number]> = [
+    [0.0, 12.0, 0, 50],
+    [12.0, 35.4, 51, 100],
+    [35.4, 55.4, 101, 150],
+    [55.4, 150.4, 151, 200],
+    [150.4, 250.4, 201, 300],
+    [250.4, 500.4, 301, 500],
+  ];
+  for (let i = 0; i < bands.length; i++) {
+    const [bLo, bHi, iLo, iHi] = bands[i];
+    const inRange = i === 0 ? c >= bLo && c <= bHi : c > bLo && c <= bHi;
+    if (inRange) {
+      return Math.round(((iHi - iLo) / (bHi - bLo)) * (c - bLo) + iLo);
+    }
+  }
+  return 500;
+}
+
 export const api = {
   async getCurrentAQI(lat: number, lon: number): Promise<CurrentAQI> {
     const res = await fetch(`${API_BASE}/aqi/current?lat=${lat}&lon=${lon}`);
@@ -172,66 +192,58 @@ export const api = {
   ): Promise<IndoorGuidance> {
     const roomAreaSqm = Math.max(5.0, Number((roomSqft * 0.092903).toFixed(1)));
     const cadr = hasHepa ? 250.0 : 0.0;
-    try {
-      const res = await fetch(
-        `${API_BASE}/indoor/screening?lat=${lat}&lon=${lon}&room_area_sqm=${roomAreaSqm}&ceiling_height_m=2.6&purifier_cadr_m3h=${cadr}`
-      );
-      if (res.ok) {
-        const raw = await res.json();
-        const outdoorPm25 = raw.outdoor_ambient_pm2_5 ?? 45.0;
-        const indoorPm25 = hasHepa
-          ? raw.scenario_based_heuristic_estimates?.favorable_envelope_scenario_ug_m3 ?? outdoorPm25 * 0.25
-          : raw.scenario_based_heuristic_estimates?.unfavorable_envelope_scenario_ug_m3 ?? outdoorPm25 * 0.75;
-        const ach = raw.purifier_engineering_estimate?.equivalent_ach ?? (hasHepa ? 3.5 : 0.5);
+    const res = await fetch(
+      `${API_BASE}/indoor/screening?lat=${lat}&lon=${lon}&room_area_sqm=${roomAreaSqm}&ceiling_height_m=2.6&purifier_cadr_m3h=${cadr}`
+    );
+    const raw = await handleResponse<any>(res);
 
-        return {
-          outdoor_aqi: Math.round(outdoorPm25 * 1.5),
-          estimated_indoor_aqi: Math.round(indoorPm25 * 1.5),
-          indoor_category: indoorPm25 < 15 ? 'Good' : indoorPm25 < 35 ? 'Moderate' : 'Unhealthy',
-          window_advice:
-            outdoorPm25 > 60
-              ? 'Keep windows closed. Ambient particulate levels exceed safe ventilation threshold.'
-              : 'Safe to open windows during midday convection window.',
-          safe_ventilation_windows: [
-            {
-              start_time: '12:00 PM',
-              end_time: '03:00 PM',
-              expected_outdoor_aqi: Math.round(outdoorPm25 * 1.2),
-              recommendation: 'Optimal atmospheric boundary layer ventilation',
-            },
-          ],
-          hepa_runtime_recommendation_hours: hasHepa ? (outdoorPm25 > 100 ? 16 : 8) : 0,
-          air_cleaner_speed: hasHepa ? (outdoorPm25 > 100 ? 'HIGH' : 'MEDIUM / AUTO') : 'N/A',
-          tips: [
-            `Purifier provides approximately ${ach.toFixed(1)} air changes per hour (ACH).`,
-            'Ensure pre-filters are vacuumed bi-weekly to prevent CADR airflow degradation.',
-            'Maintain indoor relative humidity between 30% and 50% for optimal respiratory comfort.',
-          ],
-          provenance: 'ESTIMATED',
-        };
-      }
-    } catch (e) {
-      console.warn('Indoor guidance endpoint fallback:', e);
+    const outdoorPm25 = raw?.outdoor_ambient_pm2_5;
+    const indoorPm25 = hasHepa
+      ? raw?.scenario_based_heuristic_estimates?.favorable_envelope_scenario_ug_m3
+      : raw?.scenario_based_heuristic_estimates?.unfavorable_envelope_scenario_ug_m3;
+    const ach = raw?.purifier_engineering_estimate?.equivalent_ach;
+
+    if (
+      typeof outdoorPm25 !== 'number' ||
+      !Number.isFinite(outdoorPm25) ||
+      typeof indoorPm25 !== 'number' ||
+      !Number.isFinite(indoorPm25) ||
+      typeof ach !== 'number' ||
+      !Number.isFinite(ach)
+    ) {
+      throw new Error('Upstream atmospheric indoor screening telemetry is unavailable.');
     }
 
+    const indoorAqi = pm25ToUsAqi(indoorPm25);
+    const indoorCategory =
+      indoorAqi <= 50
+        ? 'Good'
+        : indoorAqi <= 100
+        ? 'Moderate'
+        : indoorAqi <= 150
+        ? 'Unhealthy for Sensitive Groups'
+        : indoorAqi <= 200
+        ? 'Unhealthy'
+        : indoorAqi <= 300
+        ? 'Very Unhealthy'
+        : 'Hazardous';
+
     return {
-      outdoor_aqi: 120,
-      estimated_indoor_aqi: hasHepa ? 35 : 85,
-      indoor_category: hasHepa ? 'Good' : 'Moderate',
-      window_advice: 'Ventilate during afternoon hours when surface inversion breaks.',
-      safe_ventilation_windows: [
-        {
-          start_time: '01:00 PM',
-          end_time: '04:00 PM',
-          expected_outdoor_aqi: 95,
-          recommendation: 'Afternoon atmospheric mixing window',
-        },
-      ],
-      hepa_runtime_recommendation_hours: hasHepa ? 12 : 0,
-      air_cleaner_speed: hasHepa ? 'AUTO' : 'OFF',
+      outdoor_aqi: pm25ToUsAqi(outdoorPm25),
+      estimated_indoor_aqi: indoorAqi,
+      indoor_category: indoorCategory,
+      window_advice:
+        raw?.ventilation_status?.advisory ||
+        (outdoorPm25 > 60
+          ? 'Keep windows closed. Ambient particulate levels exceed safe ventilation threshold.'
+          : 'Safe to open windows during favorable atmospheric dispersion periods.'),
+      safe_ventilation_windows: [],
+      hepa_runtime_recommendation_hours: hasHepa ? (outdoorPm25 > 100 ? 16 : 8) : 0,
+      air_cleaner_speed: hasHepa ? (outdoorPm25 > 100 ? 'HIGH' : 'MEDIUM / AUTO') : 'OFF',
       tips: [
-        'Run HEPA filtration during sleeping hours to minimize nocturnal particulate intake.',
-        'Seal drafty door thresholds and exterior windows during smog alerts.',
+        `Purifier provides approximately ${ach.toFixed(1)} air changes per hour (ACH).`,
+        'Ensure pre-filters are vacuumed bi-weekly to prevent CADR airflow degradation.',
+        'Maintain indoor relative humidity between 30% and 50% for optimal respiratory comfort.',
       ],
       provenance: 'ESTIMATED',
     };

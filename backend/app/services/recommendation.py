@@ -1,6 +1,7 @@
 """High-level recommendation service coordinating AQI forecast and AI routines."""
 
 from typing import Any, Dict, List
+from app.core.exceptions import UpstreamServiceUnavailableException
 from app.schemas.aqi import ProvenanceEnum
 from app.schemas.recommendations import RoutineRequest, RoutineResponse
 from app.services.ai_engine import ai_engine
@@ -14,15 +15,17 @@ class RecommendationService:
         """Fetch live environmental forecast curve and generate personalized plan grounded in verified model metrics."""
         # Retrieve verified current atmospheric analysis
         aqi_data = await open_meteo_service.get_current_aqi(lat=request.latitude, lon=request.longitude)
-        current_aqi = (
-            aqi_data.us_epa_model_proxy.proxy_index
-            if aqi_data.us_epa_model_proxy and aqi_data.us_epa_model_proxy.proxy_index is not None
-            else (
-                aqi_data.cpcb_model_proxy.proxy_index
-                if aqi_data.cpcb_model_proxy and aqi_data.cpcb_model_proxy.proxy_index is not None
-                else 50
+        if aqi_data.us_epa_model_proxy and aqi_data.us_epa_model_proxy.proxy_index is not None:
+            current_aqi = aqi_data.us_epa_model_proxy.proxy_index
+        elif aqi_data.cpcb_model_proxy and aqi_data.cpcb_model_proxy.proxy_index is not None:
+            current_aqi = aqi_data.cpcb_model_proxy.proxy_index
+        else:
+            raise UpstreamServiceUnavailableException(
+                detail=(
+                    "Upstream AQI model proxy is unavailable for daily routine planning. "
+                    "No synthetic data generated."
+                )
             )
-        )
 
         # Retrieve verified 24-hour diurnal forecast trajectory
         forecast_data = await open_meteo_service.get_forecast(lat=request.latitude, lon=request.longitude)
@@ -30,7 +33,11 @@ class RecommendationService:
             {
                 "time": item.time_local,
                 "pm2_5": item.pm2_5,
-                "aqi_us": item.us_proxy_index or item.cpcb_proxy_index or current_aqi,
+                "aqi_us": (
+                    item.us_proxy_index
+                    if item.us_proxy_index is not None
+                    else (item.cpcb_proxy_index if item.cpcb_proxy_index is not None else current_aqi)
+                ),
                 "category": item.category,
             }
             for item in forecast_data.forecast_series[:24]
@@ -53,7 +60,15 @@ class RecommendationService:
     ) -> Dict[str, Any]:
         """Convenience delegation to the updated mass-balance indoor screening calculator."""
         aqi_data = await open_meteo_service.get_current_aqi(lat=latitude, lon=longitude)
-        c_out = aqi_data.pollutants.pm2_5.concentration or 45.0
+        pm25_detail = aqi_data.pollutants.pm2_5 if aqi_data.pollutants else None
+        c_out = pm25_detail.concentration if pm25_detail is not None else None
+        if c_out is None:
+            raise UpstreamServiceUnavailableException(
+                detail=(
+                    "Upstream outdoor PM2.5 concentration is unavailable for indoor screening. "
+                    "No synthetic data generated."
+                )
+            )
         return calculate_indoor_screening(
             outdoor_pm2_5=c_out,
             room_area_sqm=room_area_sqm,

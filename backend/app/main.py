@@ -75,13 +75,27 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         },
     )
 
+def get_cors_middleware_kwargs(origins: list[str], environment: str) -> dict:
+    """Build non-breaking CORS middleware options with a wildcard allow_credentials guard."""
+    cleaned_origins = list(origins or [])
+    has_wildcard = "*" in cleaned_origins
+    if has_wildcard and environment.lower() == "production":
+        logger.warning(
+            "Wildcard '*' origin is active in BACKEND_CORS_ORIGINS in production; "
+            "disabling allow_credentials for CORS safety. Configure explicit frontend origins."
+        )
+    return {
+        "allow_origins": cleaned_origins,
+        "allow_credentials": not has_wildcard,
+        "allow_methods": ["*"],
+        "allow_headers": ["*"],
+    }
+
+
 # Configure Cross-Origin Resource Sharing (CORS)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.BACKEND_CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    **get_cors_middleware_kwargs(settings.BACKEND_CORS_ORIGINS, settings.ENVIRONMENT),
 )
 
 # Mount sliding-window rate limiter (60 requests/minute per client IP)

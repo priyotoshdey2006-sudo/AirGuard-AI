@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CommunityReport } from '../../types';
 import {
   MapPin,
@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Clock,
   Filter,
-  Flame,
   X,
 } from 'lucide-react';
 
@@ -45,7 +44,18 @@ export const CommunityHazardMap: React.FC<Props> = ({
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('CONSTRUCTION_DUST');
   const [severity, setSeverity] = useState(3);
-  const [reporterName, setReporterName] = useState('Local Citizen');
+  const [reporterName] = useState('Local Citizen');
+
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showModal]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,7 +117,9 @@ export const CommunityHazardMap: React.FC<Props> = ({
         {['ALL', 'STUBBLE_BURNING', 'INDUSTRIAL_EMISSION', 'CONSTRUCTION_DUST', 'GARBAGE_BURNING', 'VEHICULAR_SMOKE'].map(
           (cat) => (
             <button
+              type="button"
               key={cat}
+              aria-pressed={selectedCategory === cat}
               onClick={() => setSelectedCategory(cat)}
               className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all duration-200 ${
                 selectedCategory === cat
@@ -174,10 +186,12 @@ export const CommunityHazardMap: React.FC<Props> = ({
                   </div>
 
                   <button
+                    type="button"
+                    aria-label={`Upvote ${report.title} (${report.upvotes_count} votes)`}
                     onClick={() => onUpvote(report.id)}
                     className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-semibold transition-colors border border-emerald-500/20 active:scale-95"
                   >
-                    <ThumbsUp className="w-3 h-3" />
+                    <ThumbsUp className="w-3 h-3" aria-hidden="true" />
                     <span className="tabular-nums">{report.upvotes_count}</span>
                   </button>
                 </div>
@@ -189,28 +203,35 @@ export const CommunityHazardMap: React.FC<Props> = ({
 
       {/* Submission Modal Overlay */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-midnight-950/80 backdrop-blur-xl animate-fadeIn">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="report-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-midnight-950/80 backdrop-blur-xl animate-fadeIn"
+        >
           <div className="liquid-glass-overlay p-6 sm:p-7 rounded-3xl max-w-lg w-full shadow-2xl relative">
             <div className="flex items-center justify-between mb-5">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-400" />
+              <h3 id="report-modal-title" className="text-base font-bold text-white flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400" aria-hidden="true" />
                 <span>Submit Citizen Pollution Report</span>
               </h3>
               <button
+                type="button"
                 onClick={() => setShowModal(false)}
                 className="liquid-glass-control p-1.5 rounded-xl text-slate-400 hover:text-white"
                 aria-label="Close dialog"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                <label htmlFor="report-title-input" className="block text-xs font-medium text-slate-400 mb-1.5">
                   Incident Headline
                 </label>
                 <input
+                  id="report-title-input"
                   type="text"
                   required
                   value={title}
@@ -222,8 +243,11 @@ export const CommunityHazardMap: React.FC<Props> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1.5">Category</label>
+                  <label htmlFor="report-category-select" className="block text-xs font-medium text-slate-400 mb-1.5">
+                    Category
+                  </label>
                   <select
+                    id="report-category-select"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full bg-midnight-900 border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-400/50"
@@ -238,8 +262,11 @@ export const CommunityHazardMap: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1.5">Severity (1 to 5)</label>
+                  <label htmlFor="report-severity-select" className="block text-xs font-medium text-slate-400 mb-1.5">
+                    Severity (1 to 5)
+                  </label>
                   <select
+                    id="report-severity-select"
                     value={severity}
                     onChange={(e) => setSeverity(Number(e.target.value))}
                     className="w-full bg-midnight-900 border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-400/50"
@@ -254,10 +281,11 @@ export const CommunityHazardMap: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                <label htmlFor="report-description-input" className="block text-xs font-medium text-slate-400 mb-1.5">
                   Detailed Description
                 </label>
                 <textarea
+                  id="report-description-input"
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}

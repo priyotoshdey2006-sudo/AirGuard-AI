@@ -51,15 +51,20 @@ export const AICopilotDrawer: React.FC<Props> = ({
   ];
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[460px] liquid-glass-overlay border-l border-white/15 shadow-glass-lg flex flex-col backdrop-blur-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="copilot-drawer-title"
+      className="fixed inset-y-0 right-0 z-50 w-full sm:w-[460px] liquid-glass-overlay border-l border-white/15 shadow-glass-lg flex flex-col backdrop-blur-2xl"
+    >
       {/* Drawer Header */}
       <div className="p-4.5 border-b border-white/10 bg-midnight-900/60 backdrop-blur-xl flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 flex items-center justify-center text-midnight-950 shadow-glow-emerald">
-            <Sparkles className="w-4.5 h-4.5" />
+            <Sparkles className="w-4.5 h-4.5" aria-hidden="true" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <h3 id="copilot-drawer-title" className="text-sm font-bold text-white flex items-center gap-2">
               <span>AirGuard Copilot</span>
               <span className="text-[10px] px-2 py-0.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 rounded-full font-mono tracking-wider font-semibold">
                 GROUNDED AI
@@ -78,15 +83,17 @@ export const AICopilotDrawer: React.FC<Props> = ({
         </div>
 
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Close AI Copilot"
           className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all duration-200"
         >
-          <X className="w-5 h-5" />
+          <X className="w-5 h-5" aria-hidden="true" />
         </button>
       </div>
 
       {/* Messages Stream */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3.5" aria-live="polite">
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -154,7 +161,11 @@ export const AICopilotDrawer: React.FC<Props> = ({
 
       {/* Input Form */}
       <form onSubmit={handleSubmit} className="p-3.5 border-t border-white/10 bg-midnight-900/70 backdrop-blur-xl flex gap-2.5">
+        <label htmlFor="copilot-chat-input" className="sr-only">
+          Ask AirGuard Copilot
+        </label>
         <input
+          id="copilot-chat-input"
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -164,10 +175,11 @@ export const AICopilotDrawer: React.FC<Props> = ({
         />
         <button
           type="submit"
+          aria-label="Send message"
           disabled={loading || !input.trim()}
           className="px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-midnight-950 font-bold rounded-xl transition-all shadow-glow-emerald disabled:opacity-40"
         >
-          <Send className="w-3.5 h-3.5" />
+          <Send className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </form>
     </div>

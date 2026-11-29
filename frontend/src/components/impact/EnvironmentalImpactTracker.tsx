@@ -205,10 +205,13 @@ export const EnvironmentalImpactTracker: React.FC = () => {
           {/* Slider 1: Commute Distance */}
           <div className="space-y-2">
             <div className="flex justify-between text-xs">
-              <span className="text-slate-300 font-medium">One-Way Commute Distance:</span>
+              <label htmlFor="impact-commute-distance" className="text-slate-300 font-medium">
+                One-Way Commute Distance:
+              </label>
               <span className="text-emerald-400 font-semibold">{commuteDistanceKm} km</span>
             </div>
             <input
+              id="impact-commute-distance"
               type="range"
               min="2"
               max="60"
@@ -227,10 +230,13 @@ export const EnvironmentalImpactTracker: React.FC = () => {
           {/* Slider 2: Clean Transit Days */}
           <div className="space-y-2">
             <div className="flex justify-between text-xs">
-              <span className="text-slate-300 font-medium">Metro/Clean Transit Days:</span>
+              <label htmlFor="impact-clean-days" className="text-slate-300 font-medium">
+                Metro/Clean Transit Days:
+              </label>
               <span className="text-emerald-400 font-semibold">{cleanTransitDays} days/week</span>
             </div>
             <input
+              id="impact-clean-days"
               type="range"
               min="0"
               max="7"
@@ -249,10 +255,13 @@ export const EnvironmentalImpactTracker: React.FC = () => {
           {/* Slider 3: Mask Compliance */}
           <div className="space-y-2">
             <div className="flex justify-between text-xs">
-              <span className="text-slate-300 font-medium">Certified N95 Outdoor Compliance:</span>
+              <label htmlFor="impact-mask-compliance" className="text-slate-300 font-medium">
+                Certified N95 Outdoor Compliance:
+              </label>
               <span className="text-cyan-400 font-semibold">{maskCompliancePercent}%</span>
             </div>
             <input
+              id="impact-mask-compliance"
               type="range"
               min="0"
               max="100"
@@ -271,10 +280,13 @@ export const EnvironmentalImpactTracker: React.FC = () => {
           {/* Slider 4: Indoor HEPA Runtime */}
           <div className="space-y-2">
             <div className="flex justify-between text-xs">
-              <span className="text-slate-300 font-medium">Indoor HEPA Purifier Runtime:</span>
+              <label htmlFor="impact-hepa-runtime" className="text-slate-300 font-medium">
+                Indoor HEPA Purifier Runtime:
+              </label>
               <span className="text-cyan-400 font-semibold">{hepaUsageHours} hrs/day</span>
             </div>
             <input
+              id="impact-hepa-runtime"
               type="range"
               min="0"
               max="24"
@@ -293,10 +305,13 @@ export const EnvironmentalImpactTracker: React.FC = () => {
           {/* Slider 5: Current Ambient AQI */}
           <div className="space-y-2">
             <div className="flex justify-between text-xs">
-              <span className="text-slate-300 font-medium">Urban Ambient AQI Baseline:</span>
+              <label htmlFor="impact-ambient-aqi" className="text-slate-300 font-medium">
+                Urban Ambient AQI Baseline:
+              </label>
               <span className="text-amber-400 font-semibold">{ambientAQI} AQI</span>
             </div>
             <input
+              id="impact-ambient-aqi"
               type="range"
               min="50"
               max="500"
